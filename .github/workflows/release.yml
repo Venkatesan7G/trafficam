@@ -120,7 +120,9 @@ jobs:
           ./dist/trafficam version
 
       - name: Install nfpm (the .deb/.rpm packager)
-        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@${{ env.NFPM_VERSION }}
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@${{ env.NFPM_VERSION }}
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
         timeout-minutes: 5
 
       - name: Make .deb, .rpm and .tar.gz
