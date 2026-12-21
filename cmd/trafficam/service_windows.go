@@ -58,6 +58,9 @@ func serviceDataDir() string {
 	return filepath.Join(pd, "trafficam")
 }
 
+// insideService is set once Windows has started us as the service.
+var insideService bool
+
 // checkOwner refuses to open the service's data folder from any other program.
 // Its key is sealed to the service's own Windows account (LocalSystem), so
 // another account can't unseal it, and the watcher would take that for
@@ -67,7 +70,7 @@ func checkOwner(dir string) error {
 	if err != nil {
 		return err
 	}
-	if strings.EqualFold(abs, serviceDataDir()) && !runningAsService() {
+	if strings.EqualFold(abs, serviceDataDir()) && !insideService {
 		return fmt.Errorf("%s belongs to the trafficam service, and only the service can open its database; use -data with another folder", abs)
 	}
 	return nil
@@ -265,6 +268,7 @@ type winService struct {
 // Execute is called by Windows. It starts the pipeline, then waits for
 // stop/shutdown requests from the SCM.
 func (w *winService) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
+	insideService = true
 	status <- svc.Status{State: svc.StartPending}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
