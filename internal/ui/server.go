@@ -41,6 +41,7 @@ import (
 	"time"
 
 	"github.com/Venkatesan7G/trafficam/internal/localapi"
+	"github.com/Venkatesan7G/trafficam/internal/modelscore"
 	"github.com/Venkatesan7G/trafficam/internal/selfcheck"
 	"github.com/Venkatesan7G/trafficam/internal/store"
 )
@@ -58,6 +59,7 @@ type Backend interface {
 	WatchAdd(ctx context.Context, r localapi.RuleRequest) (localapi.ListsReply, error)
 	IgnoreRemove(ctx context.Context, r localapi.RuleRequest) (localapi.ListsReply, error)
 	Learning(ctx context.Context) (localapi.Learning, error)
+	Model(ctx context.Context) (modelscore.State, error)
 }
 
 // Server is the trafficam window.
@@ -232,6 +234,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	api("GET /api/status", func(ctx context.Context, b Backend, _ *http.Request) (any, error) { return b.Status(ctx) })
 	api("GET /api/learning", func(ctx context.Context, b Backend, _ *http.Request) (any, error) { return b.Learning(ctx) })
+	api("GET /api/model", func(ctx context.Context, b Backend, _ *http.Request) (any, error) { return b.Model(ctx) })
 	api("GET /api/lists", func(ctx context.Context, b Backend, _ *http.Request) (any, error) { return b.Lists(ctx) })
 	api("GET /api/check", func(ctx context.Context, _ Backend, _ *http.Request) (any, error) {
 		if s.Check == nil {

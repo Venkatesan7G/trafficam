@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Venkatesan7G/trafficam/internal/localapi"
+	"github.com/Venkatesan7G/trafficam/internal/modelscore"
 	"github.com/Venkatesan7G/trafficam/internal/store"
 )
 
@@ -43,6 +44,10 @@ func (f *fakeBackend) IgnoreRemove(context.Context, localapi.RuleRequest) (local
 }
 func (f *fakeBackend) Learning(context.Context) (localapi.Learning, error) {
 	return localapi.Learning{}, nil
+}
+
+func (f *fakeBackend) Model(context.Context) (modelscore.State, error) {
+	return modelscore.State{Stage: "collecting"}, nil
 }
 
 func start(t *testing.T) (*Server, *fakeBackend) {

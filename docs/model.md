@@ -49,7 +49,9 @@ extraction parity.
 failure rate, DNS-name shape) statefully. Training replays `store.Since` through
 a fresh tracker so training and live features are identical. Before the first
 training (needs 10,000 rows) the scorer never alerts and reports the
-`Listening` phase. `Scorer.TrainNow` and `Scorer.Loop` run the nightly job;
+`Listening` phase. `Scorer.TrainNow` and `Scorer.Loop` run the nightly job
+(after 3 AM, or 30 minutes after a start if that night was missed), and
+`Scorer.State` is what the Model page shows;
 wiring them into `cmd/trafficam` is left to the core.
 
 ## What the core's rows now provide

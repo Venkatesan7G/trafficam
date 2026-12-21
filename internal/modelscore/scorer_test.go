@@ -116,9 +116,21 @@ func TestScorerEndToEnd(t *testing.T) {
 	if err != nil || len(v) != 10 || v[0].Alert || v[0].Phase == "" {
 		t.Fatalf("untrained verdicts: %v %+v", err, v[0])
 	}
+	before := s.State()
+	if before.Stage != "ready" || before.Rows != len(all)+10 || before.Usable >= before.Rows || before.TrainedAt != nil {
+		t.Fatalf("state before training: %+v", before)
+	}
 	rep, err := s.TrainNow(context.Background())
 	if err != nil || !rep.Accepted {
 		t.Fatalf("train: %v %+v", err, rep)
+	}
+	after := s.State()
+	if after.Stage != "trained" || after.TrainedAt == nil || after.TrainedOn == 0 || after.Programs != len(progs) ||
+		after.LastRun == nil || !after.LastRun.Accepted || after.TrainingSince != nil {
+		t.Fatalf("state after training: %+v", after)
+	}
+	if p := after.Learned[0]; p.Program != "browser" || p.Samples == 0 || p.Destinations < 100 || len(p.Recent) != maxRecent {
+		t.Fatalf("learned: %+v", p)
 	}
 	atk := event.Minute{V: 1, Start: now.Add(2 * time.Hour), Program: event.Program{Name: "editor"}, Proto: event.TCP, Dir: event.Outbound,
 		Host: "paste-drop.example.org", Port: 443, Flows: 4, Packets: 90000, BytesOut: 400_000_000, BytesIn: 3000}

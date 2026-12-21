@@ -433,7 +433,7 @@ func runOnce(ctx context.Context, g *tamper.Guard, c collector.Collector, oneSho
 	}))
 
 	// Alerts are stored and passed to the desktop agent (trafficam agent).
-	br := newBridge(st, dir, c.Name(), lf, oneShot, log)
+	br := newBridge(st, dir, c.Name(), lf, oneShot, learner.State, log)
 	if br.task != nil {
 		tasks = append(tasks, *br.task)
 	}
