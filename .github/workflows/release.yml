@@ -1,41 +1,88 @@
 name: release
 
-# Builds the downloads: a Windows installer, .deb and .rpm packages, and
-# plain archives, for x86-64 (amd64) and, on Linux, arm64.
+# Builds the downloads (a Windows installer, .deb and .rpm packages, and plain
+# archives), tests them, and publishes them on the Releases page.
 #
 # When it runs:
-#  - You push a version tag such as v0.1.0. It builds everything, tests it,
-#    and creates a DRAFT GitHub Release with the files attached. Nothing is
-#    public until you open the draft and press "Publish release".
+#  - packaging/VERSION changes on main. That is how you make a release: put
+#    the new version number in that file and merge it.
+#  - You press "Run workflow" in the Actions tab. It publishes the version in
+#    packaging/VERSION, for example after a release build that failed.
 #  - A pull request changes the packaging files or this workflow. It builds
-#    the packages to prove they still work, and does not create a release.
-# It never runs on ordinary pushes, so it costs nothing day to day.
-#
-# To make a release:
-#   git tag v0.1.0 && git push origin v0.1.0
+#    and tests the same files, but publishes nothing.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['packaging/VERSION']
+  workflow_dispatch:
   pull_request:
     paths:
       - 'packaging/**'
       - '.github/workflows/release.yml'
 
-# One release build per tag (or per PR). A newer push to the same PR cancels
-# the old build. A tag build is never cancelled half-way.
+# One release build at a time. A newer push to the same PR cancels the old
+# build; a real release is never cancelled half-way.
 concurrency:
-  group: release-${{ github.event.pull_request.number || github.ref }}
+  group: release-${{ github.event.pull_request.number || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 env:
-  GO_VERSION: '1.24'
+  GOTOOLCHAIN: auto # Go fetches the version in go.mod if the runner's is older
   NFPM_VERSION: v2.43.0
+  # Only main publishes. Everything else is a trial build.
+  PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
 
 jobs:
+  # Reads the version and, for a real release, opens a draft that the build
+  # jobs add their files to. Nobody else can see a draft.
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # needed to create the draft release
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      # Fetches this exact commit with plain git. The repository allows only its
+      # own actions, so these workflows use no "uses:" steps at all.
+      - name: Get the code
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          go version
+      - name: Read the version number
+        id: ver
+        run: |
+          v=$(tr -d '[:space:]' < packaging/VERSION)
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "bad version: $v"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Open a draft release
+        if: env.PUBLISH == 'true'
+        env:
+          V: ${{ steps.ver.outputs.version }}
+        run: |
+          if state=$(gh release view "v$V" --json isDraft -q .isDraft 2>/dev/null); then
+            [ "$state" = true ] || { echo "v$V is already published; change packaging/VERSION"; exit 1; }
+            gh release delete "v$V" --yes # left over from a failed build
+          fi
+          # The notes are this version's section of CHANGELOG.md.
+          awk -v v="$V" '/^## /{on=(index($0,v)>0);next} on' CHANGELOG.md > /tmp/notes.md
+          [ -s /tmp/notes.md ] || { echo "CHANGELOG.md has no section for $V"; exit 1; }
+          pre=(); case "$V" in *-*) pre=(--prerelease);; esac
+          gh release create "v$V" --draft --target "$GITHUB_SHA" --title "trafficam $V" --notes-file /tmp/notes.md "${pre[@]}"
+
   linux:
+    needs: prepare
+    permissions:
+      contents: write # needed to add files to the draft
     strategy:
       fail-fast: true
       matrix:
@@ -48,20 +95,18 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: '${{ env.GO_VERSION }}' }
-
-      - name: Work out the version number
-        id: ver
+      # Fetches this exact commit with plain git. The repository allows only its
+      # own actions, so these workflows use no "uses:" steps at all.
+      - name: Get the code
         shell: bash
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="0.0.0~pr${{ github.event.pull_request.number }}"; fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "Building version $v"
+          git config --global core.autocrlf false
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          go version
 
-      - name: Tests (tag builds only; PRs are already tested by ci)
-        if: github.ref_type == 'tag'
+      - name: Tests
         run: go vet ./... && go test -timeout 5m ./...
         timeout-minutes: 8
 
@@ -70,7 +115,7 @@ jobs:
         env: { CGO_ENABLED: '1' }
         run: |
           mkdir -p dist
-          go build -trimpath -ldflags "-s -w -X main.version=${{ steps.ver.outputs.version }}" -o dist/trafficam ./cmd/trafficam
+          go build -trimpath -ldflags "-s -w -X main.version=${{ needs.prepare.outputs.version }}" -o dist/trafficam ./cmd/trafficam
           go build -trimpath -ldflags "-s -w" -o dist/ebpfcheck ./cmd/ebpfcheck
           ./dist/trafficam version
 
@@ -81,7 +126,7 @@ jobs:
       - name: Make .deb, .rpm and .tar.gz
         timeout-minutes: 3
         env:
-          VERSION: ${{ steps.ver.outputs.version }}
+          VERSION: ${{ needs.prepare.outputs.version }}
           ARCH: ${{ matrix.arch }}
         run: |
           mkdir -p out
@@ -104,31 +149,31 @@ jobs:
           sudo dpkg --purge trafficam
           ! test -e /usr/bin/trafficam
 
-      - uses: actions/upload-artifact@v4
-        timeout-minutes: 3
-        with:
-          name: linux-${{ matrix.arch }}
-          path: out/*
-          retention-days: 3
+      - name: Add the files to the draft release
+        if: env.PUBLISH == 'true'
+        shell: bash
+        timeout-minutes: 5
+        run: gh release upload "v${{ needs.prepare.outputs.version }}" out/*
 
   windows:
+    needs: prepare
+    permissions:
+      contents: write # needed to add files to the draft
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: '${{ env.GO_VERSION }}' }
-
-      - name: Work out the version number
-        id: ver
+      # Fetches this exact commit with plain git. The repository allows only its
+      # own actions, so these workflows use no "uses:" steps at all.
+      - name: Get the code
         shell: bash
         run: |
-          # Inno Setup wants plain numbers and dots or a "-" suffix.
-          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="0.0.0-pr${{ github.event.pull_request.number }}"; fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
+          git config --global core.autocrlf false
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          go version
 
-      - name: Tests (tag builds only)
-        if: github.ref_type == 'tag'
+      - name: Tests
         run: go vet ./... ; if ($LASTEXITCODE -ne 0) { exit 1 } ; go test -timeout 5m ./...
         timeout-minutes: 10
         env:
@@ -139,7 +184,7 @@ jobs:
         shell: bash
         env: { CGO_ENABLED: '1' }
         run: |
-          bash packaging/windows/build.sh "${{ steps.ver.outputs.version }}"
+          bash packaging/windows/build.sh "${{ needs.prepare.outputs.version }}"
           ./dist/trafficam.exe version
 
       - name: Install Inno Setup if the runner lacks it
@@ -155,7 +200,7 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: |
-          $v = "${{ steps.ver.outputs.version }}"
+          $v = "${{ needs.prepare.outputs.version }}"
           & $env:ISCC "/DAppVersion=$v" "/DSourceDir=$PWD\dist" packaging\windows\trafficam.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
           New-Item -ItemType Directory -Force out | Out-Null
@@ -166,7 +211,7 @@ jobs:
           Compress-Archive -Path $z -DestinationPath "out\$z.zip"
           Get-ChildItem out
 
-      - name: Check the installer installs, starts the service, and uninstalls
+      - name: Check the installer installs, captures traffic, and uninstalls
         timeout-minutes: 5
         shell: pwsh
         run: |
@@ -178,43 +223,44 @@ jobs:
           $s = Get-Service trafficam
           "service status: $($s.Status)"
           if ($s.Status -ne 'Running') { Get-Content "$env:ProgramData\trafficam\trafficam.log" -ErrorAction SilentlyContinue; throw "service is not running" }
+          # The installed service must really be seeing traffic.
+          1..5 | ForEach-Object { curl.exe -s -o NUL https://github.com; Start-Sleep 2 }
+          Start-Sleep 20
+          & "$env:ProgramFiles\trafficam\trafficam.exe" check
+          $checks = & "$env:ProgramFiles\trafficam\trafficam.exe" check -json | ConvertFrom-Json
+          foreach ($name in 'Watcher service', 'Tamper check', 'Network capture') {
+            $c = $checks | Where-Object name -eq $name
+            if ($c.level -ne 'pass') { Get-Content "$env:ProgramData\trafficam\trafficam.log" -ErrorAction SilentlyContinue; throw "check '$name' did not pass: $($c.detail)" }
+          }
           $un = "$env:ProgramFiles\trafficam\unins000.exe"
           $p = Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "uninstall failed: $($p.ExitCode)" }
           Start-Sleep 3
           if (Get-Service trafficam -ErrorAction SilentlyContinue) { throw "service still registered after uninstall" }
-          "install, start and uninstall all worked"
+          "install, start, capture and uninstall all worked"
+          exit 0 # "check" also reports things a build machine lacks, such as notifications
 
-      - uses: actions/upload-artifact@v4
-        timeout-minutes: 3
-        with:
-          name: windows-amd64
-          path: out/*
-          retention-days: 3
+      - name: Add the files to the draft release
+        if: env.PUBLISH == 'true'
+        shell: bash
+        timeout-minutes: 5
+        run: gh release upload "v${{ needs.prepare.outputs.version }}" out/*
 
-  # Only for tags: gather every file, add a checksum list, and create a draft
-  # release. You publish it by hand after a look.
+  # Adds a checksum list and makes the release public, once every build passed.
   publish:
-    if: github.ref_type == 'tag'
-    needs: [linux, windows]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [prepare, linux, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write # needed to create the release
+      contents: write # needed to publish the release
+    env:
+      TAG: v${{ needs.prepare.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v4
-        timeout-minutes: 3
-        with:
-          path: files
-          merge-multiple: true
       - name: Checksums
-        working-directory: files
-        run: sha256sum * | tee SHA256SUMS.txt
-      - name: Create a draft release
-        timeout-minutes: 5
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" files/* \
-            --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "trafficam $GITHUB_REF_NAME" --generate-notes
+          gh release download "$TAG" --dir files
+          cd files && sha256sum * | tee ../SHA256SUMS.txt
+          gh release upload "$TAG" ../SHA256SUMS.txt
+      - name: Publish
+        run: gh release edit "$TAG" --draft=false
