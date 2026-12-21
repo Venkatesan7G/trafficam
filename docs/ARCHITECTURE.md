@@ -77,6 +77,8 @@ as a `service.Task` (see the comment in `cmd/trafficam/main.go`).
 - Tamper response (`internal/tamper`): loud alert, then the key and history are
   destroyed and a fresh database starts. It cannot stop an attacker with admin
   rights. Details: [TAMPER.md](TAMPER.md).
+- Updates come as signed offline knowledge packs (blocklist, head C, trusted OS
+  list, ASN table); no signing key exists yet. Details: [PACKS.md](PACKS.md).
 - The ASN/country table is built from IPtoASN by `cmd/asnbuild` (docs/ASN.md); it is not committed to git and will reach users inside a knowledge pack.
 - The store allows one connection, so a long history read for training briefly delays inserts.
 - Real notifications (desktop toasts) are per-OS; only a log notifier exists.
