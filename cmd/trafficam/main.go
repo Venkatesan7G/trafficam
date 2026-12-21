@@ -15,6 +15,7 @@
 //	trafficam status                                 ask the running watcher how it is doing
 //	trafficam ui                                     open the trafficam window in your browser
 //	trafficam check [-json]                          install-time self-check (exit code 1 on a problem)
+//	trafficam tamper status|ack [-data DIR]   show or dismiss a tamper alert (docs/TAMPER.md)
 //
 // Optional offline lists, all off unless a file is given (see docs/ARCHITECTURE.md):
 //
@@ -31,6 +32,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -53,6 +55,7 @@ import (
 	"github.com/Venkatesan7G/trafficam/internal/rules"
 	"github.com/Venkatesan7G/trafficam/internal/service"
 	"github.com/Venkatesan7G/trafficam/internal/store"
+	"github.com/Venkatesan7G/trafficam/internal/tamper"
 	"github.com/Venkatesan7G/trafficam/internal/userlists"
 )
 
@@ -63,7 +66,7 @@ func main() {
 		} else if windowed != "" { // trafficamw.exe opened by double-click
 			os.Args = append(os.Args, "ui")
 		} else {
-			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|lists|agent|status|ui|check|version [flags]")
+			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|lists|agent|status|ui|check|tamper|version [flags]")
 			os.Exit(2)
 		}
 	}
@@ -80,7 +83,7 @@ func main() {
 		return
 	}
 	if sub, ok := map[string]func([]string) error{"lists": listsCommand, "agent": agentCommand, "status": statusCommand,
-		"ui": uiCommand, "check": checkCommand}[cmd]; ok {
+		"ui": uiCommand, "check": checkCommand, "tamper": tamperCommand}[cmd]; ok {
 		if err := sub(args); err != nil {
 			fail(err)
 		}
@@ -95,6 +98,7 @@ func main() {
 	fs.StringVar(&lf.watch, "watch", "", "your alert-anyway list")
 	fs.StringVar(&lf.ignore, "ignore", "", "your ignore list")
 	fs.StringVar(&lf.asn, "asn", "", "offline ASN/country table (CSV or .csv.gz; default: asn.csv.gz or asn.csv in the data folder)")
+	fs.StringVar(&lf.onTamper, "on-tamper", "destroy", "if the key or database is tampered with: destroy, or quarantine (move aside)")
 	fs.StringVar(&lf.prior, "prior", "", "head C prior-risk weights (TCW1 file); empty = head C off")
 	fs.StringVar(&lf.api, "api", "", "local API socket/pipe for the desktop agent (default for live: the system one; demo/replay: off)")
 	fs.Parse(args)
@@ -172,23 +176,43 @@ func doRecord(ctx context.Context, path string, n int) error {
 	return err
 }
 
-func openStore(dir string) (*store.Store, error) {
-	// The key is sealed with the strongest method this PC offers (TPM, then
-	// DPAPI on Windows or the machine id on Linux); see docs/KEYS.md.
-	kp := keyseal.Default(filepath.Join(dir, "db.key"))
-	kp.Logf = func(format string, args ...any) { slog.Info(fmt.Sprintf(format, args...)) }
-	key, err := kp.Key()
+// guardFor sets up the tamper response for a data folder. The key is sealed
+// with the strongest method this PC offers (TPM, then DPAPI on Windows or the
+// machine id on Linux); see docs/KEYS.md and docs/TAMPER.md.
+func guardFor(dir string, lf listFiles) (*tamper.Guard, error) {
+	policy, err := tamper.ParsePolicy(lf.onTamper)
 	if err != nil {
 		return nil, err
 	}
-	if m, err := kp.Method(); err == nil {
-		slog.Info("database key protected", "method", m)
+	kp := keyseal.Default(filepath.Join(dir, "db.key"))
+	kp.Logf = func(format string, args ...any) { slog.Info(fmt.Sprintf(format, args...)) }
+	return &tamper.Guard{
+		Dir: dir, Key: kp, DBPath: filepath.Join(dir, "trafficam.db"),
+		Learned: []string{filepath.Join(dir, "model.tcw")}, Policy: policy,
+	}, nil
+}
+
+// openStoreReadOnly is for commands that only look (dump): tampering is
+// reported, but nothing is destroyed; the watcher itself handles it.
+func openStoreReadOnly(dir string) (*store.Store, error) {
+	g, err := guardFor(dir, listFiles{})
+	if err != nil {
+		return nil, err
 	}
-	return store.Open(filepath.Join(dir, "trafficam.db"), key)
+	g.RaisePending()
+	key, err := g.Check()
+	if err != nil {
+		return nil, err
+	}
+	if key == nil {
+		return nil, fmt.Errorf("no database in %s yet", dir)
+	}
+	return store.Open(g.DBPath, key)
 }
 
 // listFiles are the optional offline files named on the command line.
-type listFiles struct{ blocklist, watch, ignore, asn, prior, api string }
+// onTamper is the -on-tamper policy (destroy or quarantine).
+type listFiles struct{ blocklist, watch, ignore, asn, prior, onTamper, api string }
 
 func loadList(path string) (*blocklist.List, error) {
 	if path == "" {
@@ -210,13 +234,41 @@ func findASNTable(dir string) string {
 	return ""
 }
 
+// run runs the pipeline with the tamper response around it: tampering found
+// at start or while running is handled (alert, destroy, fresh start) and the
+// pipeline starts again on the new, empty database.
 func run(ctx context.Context, dir string, c collector.Collector, oneShot bool, lf listFiles) error {
+	g, err := guardFor(dir, lf)
+	if err != nil {
+		return err
+	}
+	for attempt := 0; ; attempt++ {
+		err := runOnce(ctx, g, c, oneShot, lf)
+		var d *tamper.Detected
+		if !errors.As(err, &d) || attempt >= 3 {
+			return err // attempt cap: a disk that keeps "tampering" is not worth a loop
+		}
+		g.Trip(d.What, d.Err) // the store is closed by now
+	}
+}
+
+func runOnce(ctx context.Context, g *tamper.Guard, c collector.Collector, oneShot bool, lf listFiles) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	st, err := openStore(dir)
+	dir := g.Dir
+	st, err := g.Open()
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+	if m, err := g.Key.Method(); err == nil {
+		log.Info("database key protected", "method", m)
+	}
+	watch, err := g.Watch()
+	if err != nil {
+		return err
+	}
+	ctx, stopForTamper := context.WithCancelCause(ctx)
+	defer stopForTamper(nil)
 
 	known, err := loadList(lf.blocklist)
 	if err != nil {
@@ -275,6 +327,13 @@ func run(ctx context.Context, dir string, c collector.Collector, oneShot bool, l
 		return err
 	}
 	var tasks []service.Task
+	// Every 30 s: has someone changed, swapped or deleted our key or database?
+	tasks = append(tasks, service.Every("tamper-watch", 30*time.Second, 30*time.Second, func(context.Context) error {
+		if err := watch.Check(); err != nil {
+			stopForTamper(err)
+		}
+		return nil
+	}))
 	tasks = append(tasks, service.Task{Name: "nightly-training",
 		Run: func(ctx context.Context) error { learner.Loop(ctx); return nil }})
 
@@ -312,7 +371,11 @@ func run(ctx context.Context, dir string, c collector.Collector, oneShot bool, l
 		return err
 	}
 	br.svc.Store(svc)
-	if err := svc.Run(ctx); err != nil {
+	err = svc.Run(ctx)
+	if cause := context.Cause(ctx); errors.Is(cause, tamper.ErrTampered) {
+		return cause
+	}
+	if err != nil {
 		return err
 	}
 	fmt.Printf("done: flows=%d rows=%d dropped=%d alerts=%d panics=%d\n",
@@ -321,8 +384,38 @@ func run(ctx context.Context, dir string, c collector.Collector, oneShot bool, l
 	return nil
 }
 
+// tamperCommand: "trafficam tamper status|ack [-data DIR]".
+func tamperCommand(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: trafficam tamper status|ack [-data DIR]")
+	}
+	fs := flag.NewFlagSet("tamper", flag.ExitOnError)
+	data := fs.String("data", defaultDataDir(), "data folder")
+	fs.Parse(args[1:])
+	switch args[0] {
+	case "status":
+		if text, ok := tamper.Pending(*data); ok {
+			fmt.Print(text)
+			return nil
+		}
+		fmt.Println("no tamper alert")
+		return nil
+	case "ack":
+		if _, ok := tamper.Pending(*data); !ok {
+			fmt.Println("no tamper alert to dismiss")
+			return nil
+		}
+		if err := tamper.Ack(*data); err != nil {
+			return err
+		}
+		fmt.Println("tamper alert dismissed")
+		return nil
+	}
+	return fmt.Errorf("unknown tamper action %q (want status or ack)", args[0])
+}
+
 func dump(dir string) error {
-	st, err := openStore(dir)
+	st, err := openStoreReadOnly(dir)
 	if err != nil {
 		return err
 	}
