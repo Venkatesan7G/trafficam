@@ -14,3 +14,8 @@ func autostartEnabled() (bool, error) {
 func openBrowser(u string) error { return exec.Command("open", u).Start() }
 
 const accessHint = ""
+
+const (
+	stopHint       = ""
+	stillThereHint = "Open it again with: trafficam ui"
+)

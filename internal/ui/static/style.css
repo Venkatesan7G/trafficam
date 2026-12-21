@@ -83,10 +83,14 @@ button:disabled { opacity: .5; cursor: default; }
 input:not([type="checkbox"]) { font: inherit; min-width: 0; padding: 4px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); color: var(--text); }
 ::placeholder { color: var(--muted); opacity: 1; }
 .toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; padding-right: 16px; }
-.toggle input { appearance: none; width: 34px; height: 20px; margin: 0; border-radius: 10px; background: var(--edge); cursor: pointer; transition: background .15s; }
-.toggle input::before { content: ""; display: block; width: 16px; height: 16px; margin: 2px; border-radius: 50%; background: var(--bg); transition: translate .15s; }
-.toggle input:checked { background: var(--accent); }
-.toggle input:checked::before { translate: 14px 0; }
+.toggle input, .setting input { appearance: none; flex: none; width: 34px; height: 20px; margin: 0; border-radius: 10px; background: var(--edge); cursor: pointer; transition: background .15s; }
+.toggle input::before, .setting input::before { content: ""; display: block; width: 16px; height: 16px; margin: 2px; border-radius: 50%; background: var(--bg); transition: translate .15s; }
+.toggle input:checked, .setting input:checked { background: var(--accent); }
+.toggle input:checked::before, .setting input:checked::before { translate: 14px 0; }
+
+.setting { cursor: pointer; padding-block: 10px; }
+.sub { display: block; color: var(--muted); }
+#quit { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; background: var(--bg); }
 
 /* Lists and checks */
 .addform { display: grid; grid-template-columns: 3fr 2fr auto; gap: 8px; padding: 12px 16px; }
