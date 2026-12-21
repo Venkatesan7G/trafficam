@@ -15,6 +15,7 @@
 //	trafficam status                                 ask the running watcher how it is doing
 //	trafficam ui                                     open the trafficam window in your browser
 //	trafficam check [-json]                          install-time self-check (exit code 1 on a problem)
+//	trafficam export|eval ...                  measure alerts on recorded traffic (docs/VALIDATION.md)
 //	trafficam tamper status|ack [-data DIR]   show or dismiss a tamper alert (docs/TAMPER.md)
 //
 // Optional offline lists, all off unless a file is given (see docs/ARCHITECTURE.md):
@@ -75,7 +76,7 @@ func main() {
 		} else if windowed != "" { // trafficamw.exe opened by double-click
 			os.Args = append(os.Args, "ui")
 		} else {
-			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|lists|agent|status|ui|check|tamper|pack|version [flags]")
+			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|lists|agent|status|ui|check|tamper|pack|export|eval|version [flags]")
 			os.Exit(2)
 		}
 	}
@@ -87,6 +88,12 @@ func main() {
 	if cmd == "service" {
 		// "trafficam service <action> [flags]": the action comes before the flags.
 		if err := serviceCommand(args); err != nil {
+			fail(err)
+		}
+		return
+	}
+	if f, ok := labCommands[cmd]; ok { // export, eval, ... (cmd/trafficam/lab.go)
+		if err := f(args); err != nil {
 			fail(err)
 		}
 		return
