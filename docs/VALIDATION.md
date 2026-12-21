@@ -70,11 +70,11 @@ lost). Proper packages with a permanent service are separate work.
 Windows (PowerShell as Administrator):
 
     go build -o trafficam.exe ./cmd/trafficam
-    .\trafficam.exe service install
-    .\trafficam.exe service start
+    .\trafficam.exe live -data C:\trafficam-eval
 
-The service starts again by itself after a reboot. Its data is in
-`C:\ProgramData\trafficam`.
+Leave the window open, and start it again after a reboot. The installed service
+can't be used for this: only the service itself can unlock its database. Stop it
+first (`.\trafficam.exe service stop`), because only one can watch at a time.
 
 ### 2. Use the PC normally, and keep a short diary
 
@@ -91,7 +91,7 @@ It is safe to do this while the watcher runs. Linux:
 
 Windows (as Administrator):
 
-    .\trafficam.exe eval -data C:\ProgramData\trafficam
+    .\trafficam.exe eval -data C:\trafficam-eval
 
 Training is replayed for every night, so a 30-day run takes a while (each
 night is capped at 60 s per arm, as live). `-train-cap 15s` makes it faster

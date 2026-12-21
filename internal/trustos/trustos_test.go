@@ -17,7 +17,8 @@ func TestDefaultParsesAndMatches(t *testing.T) {
 		want bool
 	}{
 		{"windows", event.Program{Path: `c:\windows\system32\SVCHOST.exe`, Signer: "Microsoft Windows", Service: "wuauserv"}, true},
-		{"windows", event.Program{Path: `C:\Windows\System32\svchost.exe`, Signer: "Microsoft Windows", Service: "BITS"}, false}, // BITS is abused for downloads
+		{"windows", event.Program{Path: `C:\Windows\System32\svchost.exe`, Signer: "Microsoft Windows Publisher", Service: "Dnscache"}, true}, // as seen on a real Windows machine
+		{"windows", event.Program{Path: `C:\Windows\System32\svchost.exe`, Signer: "Microsoft Windows", Service: "BITS"}, false},              // BITS is abused for downloads
 		{"windows", event.Program{Path: `C:\Windows\System32\svchost.exe`, Signer: "untrusted:Microsoft Windows", Service: "wuauserv"}, false},
 		{"windows", event.Program{Path: `C:\Users\me\svchost.exe`, Signer: "Microsoft Windows", Service: "wuauserv"}, false},
 		{"windows", event.Program{Path: `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`, Signer: "Microsoft Windows"}, false},

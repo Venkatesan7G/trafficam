@@ -88,8 +88,9 @@ Get-Content C:\ProgramData\trafficam\trafficam.log -Wait   # Ctrl+C to stop read
 .\trafficam.exe service uninstall
 ```
 
-Note: `dump` after the service needs `-data C:\ProgramData\trafficam`, and that
-folder is readable by Administrators only.
+Note: `dump` and `export` can't read the service's database in
+`C:\ProgramData\trafficam`. Its key is sealed to the service's own Windows
+account. To look at raw data, use a `live` run with its own folder, as in step 2.
 
 ## The two programs
 

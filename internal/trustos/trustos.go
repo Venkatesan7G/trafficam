@@ -36,7 +36,7 @@ var defaultJSON []byte
 type Entry struct {
 	OS      string `json:"os"`                // "windows", "linux" (runtime.GOOS)
 	Path    string `json:"path"`              // executable path, * matches within one folder level
-	Signer  string `json:"signer,omitempty"`  // must also match, if given
+	Signer  string `json:"signer,omitempty"`  // must also match, if given; "A|B" accepts either
 	Service string `json:"service,omitempty"` // must also match, if given (svchost service / systemd unit)
 	Note    string `json:"note,omitempty"`    // why it is trusted
 }
@@ -118,13 +118,23 @@ func (l *List) match(goos string, p event.Program) bool {
 		if ok, _ := path.Match(norm(goos, e.Path), norm(goos, p.Path)); !ok {
 			continue
 		}
-		if e.Signer != "" && !strings.EqualFold(e.Signer, p.Signer) {
+		if e.Signer != "" && !oneOf(e.Signer, p.Signer) {
 			continue
 		}
 		if e.Service != "" && !strings.EqualFold(e.Service, p.Service) {
 			continue
 		}
 		return true
+	}
+	return false
+}
+
+// oneOf reports whether s is one of the "|"-separated names.
+func oneOf(names, s string) bool {
+	for _, n := range strings.Split(names, "|") {
+		if strings.EqualFold(n, s) {
+			return true
+		}
 	}
 	return false
 }

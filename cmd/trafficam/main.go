@@ -191,6 +191,9 @@ func doRecord(ctx context.Context, path string, n int) error {
 // with the strongest method this PC offers (TPM, then DPAPI on Windows or the
 // machine id on Linux); see docs/KEYS.md and docs/TAMPER.md.
 func guardFor(dir string, lf listFiles) (*tamper.Guard, error) {
+	if err := checkOwner(dir); err != nil {
+		return nil, err
+	}
 	policy, err := tamper.ParsePolicy(lf.onTamper)
 	if err != nil {
 		return nil, err

@@ -1,34 +1,203 @@
-# trafficam user guide (draft)
+# trafficam user guide
 
-The full illustrated version is the published guide page. This is the short text version.
+trafficam learns which places each program on your PC normally talks to, and
+shows a notification when one starts talking somewhere new. It only watches: it
+never blocks or deletes anything, and sends nothing off your PC. It is not an
+antivirus.
 
-**What it is.** trafficam quietly learns which places each program on your PC normally talks to,
-and shows a notification when one starts talking somewhere new. It only watches: it never blocks,
-never deletes, and sends nothing off your PC. It is not an antivirus.
+To install it on Windows, see the [README](../README.md#download). On Linux,
+build it, then:
 
-**Not released yet.** Windows notifications, the window and the installer have not been tried on a
-real Windows desktop yet.
+```sh
+sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER   # then log out and back in
+sudo ./trafficam live
+./trafficam agent -autostart on
+./trafficam agent &
+./trafficam ui
+```
 
-## The 30-day ramp
-Listening (days 0-3) → Settling in (4-10) → Watching (11-29) → Guarding (30+). Nothing to teach it.
+## The first 30 days
+
+| Stage | Days | What to expect |
+|---|---|---|
+| Listening | 0 to 3 | It learns. New programs can alert after 48 hours. |
+| Settling in | 4 to 10 | New programs, and new destinations for quiet programs, can alert. |
+| Watching | 11 to 29 | The model also judges new behaviour against each program's habits. |
+| Guarding | 30 and later | A full month of habits is known. |
+
+You don't need to teach it anything.
 
 ## When you get an alert
-Click the notification, or open trafficam from the Start menu (Linux: `trafficam ui`). **OK** = "I know about this".
-**Don't show again** = put that program + destination on the ignore list.
 
-## Your lists
+Click the notification, or open trafficam from the Start menu (Linux:
+`trafficam ui`).
+
+- **OK** means "I know about this".
+- **Don't show again** puts that program and destination on your ignore list.
+
+## The trafficam window
+
+```sh
+trafficam ui       # open it (clicking a notification does too)
+trafficam check    # the same self-check, in the terminal; exit code 1 if something is wrong
 ```
-trafficam lists                                   # show
-trafficam lists add watch example.org             # always tell me
-trafficam lists add watch -program powershell.exe # tell me about everything this program does
-trafficam lists add ignore -program backupd       # ignore a whole program or service (admin)
-trafficam lists remove ignore example.net
+
+![Overview screen](images/window-progress.png)
+
+- **Overview:** whether anything needs your attention, where trafficam is on its
+  30-day learning ramp, how many programs and destinations it has learned, and how
+  many alerts it raised this week.
+- **Alerts:** each alert with its reasons. **OK** means "I know about this".
+  **Don't show again** puts exactly that program and destination on your ignore
+  list. If a program keeps doing the same thing, you get one alert with a
+  count, not one alert a minute.
+- **Lists:** add to your watch list, take rules off your ignore list.
+- **Self-check:** is the service running, is it seeing traffic, do
+  notifications work, does the agent start at login. Installers run
+  `trafficam check` for the same list.
+
+![Alerts](images/window-alerts.png)
+
+On Windows, `trafficam ui` opens a window of its own using Microsoft Edge, or
+your default browser if Edge is missing. On Linux it opens in your browser. The
+window follows your light or dark setting.
+
+The window is served by `trafficam agent` on `127.0.0.1` only, on a random
+port. Getting in needs a one-time link, which is used up on first use, so a
+link left in your browser history doesn't work again and other users on the
+PC can't get in. It loads nothing from the internet.
+
+**What the desktop can change.** The window, and anything else running as
+you, can make trafficam *louder* (add to the watch list, take rules off the
+ignore list, press OK). It can make trafficam *quieter* only for one alert
+you were actually shown ("Don't show again"). Other quieting changes, such as
+new ignore rules or removing watch rules, need an administrator
+(`trafficam lists ...`), so malware running as you can't quietly whitelist
+itself.
+
+## Desktop notifications
+
+The watcher runs as root (Linux) or as a Windows service, and a service can't
+show anything on your desktop. So a second, small program runs as you, gets
+the alerts from the watcher and shows them as normal desktop notifications:
+
+```sh
+trafficam agent -test            # check that a notification appears
+trafficam agent -autostart on    # start the agent every time you log in
+trafficam agent                  # or run it now
+trafficam status                 # how the watcher is doing (stage, flows, unread alerts)
 ```
-Ignoring never silences the known-bad list or your watch list.
 
-## Install
-Windows: run the installer. It starts the watcher and the notifications and adds trafficam to the
-Start menu.
+The two talk over a **local socket** (Linux, `/run/trafficam/api.sock`) or a
+**named pipe** (Windows, `\\.\pipe\trafficam`). It isn't a network port, so
+no other computer can reach it. The operating system checks who is
+connecting before anything is read:
 
-Linux: `sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER` (log out and in),
-`sudo ./trafficam live`, then `./trafficam agent -autostart on`, `./trafficam check`, `./trafficam ui`.
+- **Linux:** root, or members of the `trafficam` group. Add yourself once:
+  `sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER`, then log
+  out and back in.
+- **Windows:** SYSTEM, Administrators and the signed-in user.
+
+The agent never floods you. It shows at most 3 notifications a minute and
+sums up the rest ("5 new alerts"). Alerts raised while you were logged out
+are shown once when you log in. Host names come from the network, so the
+text is cleaned before it is shown and is never run or opened.
+
+## Your watch and ignore lists
+
+You do not need to edit files by hand. Use `trafficam lists` (with `sudo` on
+Linux, or from an administrator terminal on Windows, when the watcher runs as a
+service, because its data folder is locked to administrators):
+
+```sh
+trafficam lists                                   # show both lists
+trafficam lists add watch example.org             # always tell me about example.org
+trafficam lists add ignore updates.example.net -note "my backup tool"
+trafficam lists add ignore 198.51.100.0/24 curl   # only for the program curl
+trafficam lists add ignore -program backupd       # every destination of one program or service
+trafficam lists add watch -program powershell.exe # tell me about everything this program connects to
+trafficam lists remove ignore updates.example.net
+trafficam lists edit watch                        # open the file in a text editor
+```
+
+Each change is checked before it is saved, so a typo cannot break the list.
+The running watcher notices the change within a few seconds; nothing needs a
+restart. If you edit the file by hand and make a mistake, the watcher keeps
+using the last good version and writes the problem to its log.
+
+## List file format
+
+Used by `-blocklist`, `-watch` and `-ignore`. One rule per line, `#` starts a
+comment.
+
+```text
+evil.example.com            # a domain; also matches sub.evil.example.com
+203.0.113.7                 # one IP address
+198.51.100.0/24             # a network
+cdn.example.net firefox     # applies only to the program "firefox"
+* backupd                   # every destination of the program or service "backupd"
+```
+
+The program can be its name, its full path, or the service it runs (a Windows
+service such as `wuauserv`, or a systemd unit such as `chronyd.service`).
+Ignoring a whole program never silences the known-bad list or your watch list.
+
+The `-asn` file is CSV (optionally gzip-compressed), one network per line:
+`cidr,asn,country[,owner name]`, for example `93.184.216.0/24,15133,US`. If you
+don't pass `-asn`, trafficam uses `asn.csv.gz` (or `asn.csv`) from its data
+folder when there is one. The full table (about 700,000 networks, 5 MB) is
+built from the public-domain IPtoASN data with `cmd/asnbuild`; see
+[ASN.md](ASN.md).
+
+## Command line
+
+Everything is one program, `trafficam`. `demo`, `record` and `replay` work from
+synthetic or recorded traffic, so you can try it without watching your network.
+
+| Command | What it does |
+|---|---|
+| `trafficam demo [-n N]` | Runs the pipeline on N synthetic flows (default 600), including one suspicious connection |
+| `trafficam record -out FILE [-n N]` | Saves synthetic traffic to a replay file (`.gz` compresses it) |
+| `trafficam replay FILE` | Runs the pipeline on a replay file |
+| `trafficam live` | Watches real traffic in the terminal (administrator or root) |
+| `trafficam status` | Prints how the running watcher is doing |
+| `trafficam tamper status` / `ack` | Shows or dismisses a tamper alert ([details](TAMPER.md)) |
+| `trafficam pack install FILE` / `status` | Installs or shows a knowledge pack ([details](PACKS.md)) |
+| `trafficam export`, `eval`, `attacks`, `tune` | Measure alerts on recorded traffic ([details](VALIDATION.md)) |
+| `trafficam dump` | Prints what is stored in the database |
+
+Common flags:
+
+| Flag | Meaning |
+|---|---|
+| `-data DIR` | Where the encrypted database and key live (default: your user config folder, `trafficam/`) |
+| `-blocklist FILE` | Known-bad snapshot. Matches always alert. Off unless given |
+| `-watch FILE` | Your "alert me anyway" list (default: `watch.txt` in the data folder) |
+| `-ignore FILE` | Your "ignore" list (default: `ignore.txt` in the data folder). Silences novelty alerts and the model, never blocklist or watch hits |
+| `-asn FILE` | Offline table that adds network owner (ASN) and country to each row |
+| `-prior FILE` | Optional pretrained prior-risk weights (head C). Off unless given |
+| `-on-tamper destroy` or `quarantine` | What happens to the old files after tampering. Default: `destroy` |
+| `-trust-os=false` | Also raise "new program" and "new destination" alerts for core system services such as Windows Update |
+
+## Try it
+
+```sh
+# Use a throwaway data folder
+mkdir /tmp/tc-demo
+printf 'evil-c2.example.net\n' > /tmp/tc-demo/bad.txt
+
+./trafficam demo -data /tmp/tc-demo/data -blocklist /tmp/tc-demo/bad.txt
+./trafficam dump -data /tmp/tc-demo/data | tail
+```
+
+You should see one `ALERT` line for `evil-c2.example.net`, then a summary such
+as `done: flows=600 rows=201 ... alerts=1`.
+
+Record and replay:
+
+```sh
+./trafficam record -out capture.jsonl.gz -n 300
+./trafficam replay -data /tmp/tc-demo/data2 capture.jsonl.gz
+```
+
+Recordings contain program paths and host names. Read one before sharing it.

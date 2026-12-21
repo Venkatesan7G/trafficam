@@ -15,6 +15,12 @@ On Windows, run the same script from Git Bash with a MinGW-w64 `gcc` on your
 PATH. The installer appears in `dist/`. Without `ISCC` it only builds
 `trafficam.exe` and `trafficamw.exe`.
 
+To publish it, open **Releases > Draft a new release** on GitHub, create the tag
+`v0.1.0`, attach the installer and a `SHA256SUMS.txt`, and copy the notes from
+[CHANGELOG.md](../CHANGELOG.md). Change the download link in the README to the
+new version. Pushing the tag also starts the workflow below if GitHub Actions
+is switched on for the repository.
+
 ## Building with GitHub Actions
 
 Downloads are built by `.github/workflows/release.yml`. Nothing is built on

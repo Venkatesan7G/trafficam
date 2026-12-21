@@ -240,6 +240,11 @@ func (p *Sealed) upgrade(key []byte, from string) {
 		p.logf("keyseal: could not upgrade key from %s: %v", from, err)
 		return
 	}
+	if method == from {
+		// The better method looked available but did not work. Leave the file
+		// alone: a running watcher treats a changed key file as tampering.
+		return
+	}
 	if err := WriteFileAtomic(p.Path, blob, 0o600); err != nil {
 		p.logf("keyseal: could not write upgraded key: %v", err)
 		return

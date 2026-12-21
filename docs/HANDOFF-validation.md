@@ -2,14 +2,7 @@
 
 Written 2026-11-27 so the work can continue in a local agent session.
 
-## PRs (review in this order; each is stacked on the one before)
-
-| PR | item | branch | state |
-|---|---|---|---|
-| #19 | 2: `trafficam eval` / `export`, false alarms per day | `claude/project-thread-z2vpky` | done |
-| #22 | 4: `trafficam attacks`, planted attacks + VM lab, rules vs rules+model | `claude/project-thread-z2vpky-attacks` | done |
-| #23 | 5: `trafficam tune`, threshold sweep | `claude/project-thread-z2vpky-tuning` | done (tool); defaults unchanged |
-| draft | 3: head C on CTU-13 | `claude/project-thread-z2vpky-headc` (based on `main`) | unfinished: training not yet run to the end |
+All four parts (#19, #22, #23 and #24) are on `main`. Head C still has to be trained.
 
 ## What's settled
 
@@ -28,7 +21,7 @@ Written 2026-11-27 so the work can continue in a local agent session.
 
 ## Unfinished: head C (item 3), exact next steps
 
-Branch `claude/project-thread-z2vpky-headc` has:
+What is there:
 - `cmd/priorprep`: CTU-13 binetflow to head C rows, using trafficam's own
   `modelscore.Tracker` and `model.PriorFeatures` (train/serve parity). DNS and
   signing features are written as NaN (not in flow captures).
@@ -51,7 +44,7 @@ Then:
    the PR. Don't lower `--min-auc` silently.
 2. Commit `data/head_c.tcw` and `data/head_c.tcw.sources.json` only if the gate
    passes (or hand them to the knowledge-pack thread as `prior.tcw`).
-3. With #22 merged, measure whether head C helps:
+3. Measure whether head C helps:
    `go run ./cmd/trafficam attacks -synthetic 14 -train-cap 10s -arms rules,rules+model,rules+model+prior -prior data/head_c.tcw`
    and later on real recordings (`-in FILE`).
 4. Update `docs/DATASETS.md` with the licence results (they are in `licences.py`).
@@ -67,7 +60,7 @@ All in `docs/VALIDATION.md`. Short version:
 5. VM lab: `lab/vm/sink.py` on a second VM, then `plant.sh` / `plant.ps1`, then `trafficam attacks -labels labels.jsonl`.
 6. Change the 48 h / 72 h / 20 defaults only after `tune` agrees across several machines.
 
-## CI
+## Tests
 
-No PR here touches `.github/workflows`. All new tests take under 5 s. Long runs
+All new tests take under 5 s. Long runs
 (model comparison) need `TRAFFICAM_LAB_LONG=1` and never run in CI.

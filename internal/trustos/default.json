@@ -1,12 +1,12 @@
 {
   "format": 1,
   "programs": [
-    {"os": "windows", "path": "C:\\Windows\\System32\\svchost.exe", "signer": "Microsoft Windows", "service": "wuauserv", "note": "Windows Update"},
-    {"os": "windows", "path": "C:\\Windows\\System32\\svchost.exe", "signer": "Microsoft Windows", "service": "DoSvc", "note": "Delivery Optimization (Windows Update peer downloads)"},
-    {"os": "windows", "path": "C:\\Windows\\System32\\svchost.exe", "signer": "Microsoft Windows", "service": "W32Time", "note": "Windows Time"},
-    {"os": "windows", "path": "C:\\Windows\\System32\\svchost.exe", "signer": "Microsoft Windows", "service": "Dnscache", "note": "DNS Client"},
-    {"os": "windows", "path": "C:\\Windows\\System32\\svchost.exe", "signer": "Microsoft Windows", "service": "NlaSvc", "note": "Network Location Awareness (connectivity checks)"},
-    {"os": "windows", "path": "C:\\Windows\\System32\\svchost.exe", "signer": "Microsoft Windows", "service": "Dhcp", "note": "DHCP Client"},
+    {"os": "windows", "path": "C:\\Windows\\System32\\svchost.exe", "signer": "Microsoft Windows|Microsoft Windows Publisher", "service": "wuauserv", "note": "Windows Update"},
+    {"os": "windows", "path": "C:\\Windows\\System32\\svchost.exe", "signer": "Microsoft Windows|Microsoft Windows Publisher", "service": "DoSvc", "note": "Delivery Optimization (Windows Update peer downloads)"},
+    {"os": "windows", "path": "C:\\Windows\\System32\\svchost.exe", "signer": "Microsoft Windows|Microsoft Windows Publisher", "service": "W32Time", "note": "Windows Time"},
+    {"os": "windows", "path": "C:\\Windows\\System32\\svchost.exe", "signer": "Microsoft Windows|Microsoft Windows Publisher", "service": "Dnscache", "note": "DNS Client"},
+    {"os": "windows", "path": "C:\\Windows\\System32\\svchost.exe", "signer": "Microsoft Windows|Microsoft Windows Publisher", "service": "NlaSvc", "note": "Network Location Awareness (connectivity checks)"},
+    {"os": "windows", "path": "C:\\Windows\\System32\\svchost.exe", "signer": "Microsoft Windows|Microsoft Windows Publisher", "service": "Dhcp", "note": "DHCP Client"},
     {"os": "windows", "path": "C:\\ProgramData\\Microsoft\\Windows Defender\\Platform\\*\\MsMpEng.exe", "note": "Microsoft Defender engine (folder writable only by SYSTEM; signer name not yet checked on a real PC, so no signer condition)"},
     {"os": "linux", "path": "/usr/lib/systemd/systemd-timesyncd", "service": "systemd-timesyncd.service", "note": "time sync"},
     {"os": "linux", "path": "/usr/lib/systemd/systemd-resolved", "service": "systemd-resolved.service", "note": "DNS resolver"},

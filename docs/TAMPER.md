@@ -4,7 +4,7 @@ trafficam watches its own files as well as your network. If its database key
 or database is interfered with, it does three things, always in this order:
 
 1. **Loud alert.** A plain-text report is written to `TAMPER-ALERT.txt` in the
-   data folder, logged as an error, and (once desktop notifications exist)
+   data folder, logged as an error, and
    shown as a notification that stays until you dismiss it. The alert comes
    back at **every start** until you dismiss it with `trafficam tamper ack` or
    by deleting the file. It is never silent.
@@ -34,6 +34,10 @@ or database is interfered with, it does three things, always in this order:
 - A first start that crashed between writing the key and the database.
 
 trafficam reports these as ordinary errors and leaves every file alone.
+
+On Windows, the installed service's data folder can only be opened by the
+service. Other commands, such as `live` or `dump`, refuse to open it, because
+their account can't unseal the key and that would look like tampering.
 
 ## Keeping the evidence instead
 
