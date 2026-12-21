@@ -36,6 +36,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/Venkatesan7G/trafficam/internal/aggregate"
@@ -59,11 +60,15 @@ func main() {
 		if runningAsService() { // started by the Windows Service Control Manager
 			os.Args = append(os.Args, "service", "run")
 		} else {
-			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|lists|agent|status|ui|check [flags]")
+			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|lists|agent|status|ui|check|version [flags]")
 			os.Exit(2)
 		}
 	}
 	cmd, args := os.Args[1], os.Args[2:]
+	if cmd == "version" {
+		fmt.Println("trafficam", version)
+		return
+	}
 	if cmd == "service" {
 		// "trafficam service <action> [flags]": the action comes before the flags.
 		if err := serviceCommand(args); err != nil {
@@ -93,7 +98,7 @@ func main() {
 	fs.StringVar(&lf.api, "api", "", "local API socket/pipe for the desktop agent (default for live: the system one; demo/replay: off)")
 	fs.Parse(args)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	var err error
@@ -157,9 +162,16 @@ func doRecord(ctx context.Context, path string, n int) error {
 }
 
 func openStore(dir string) (*store.Store, error) {
-	key, err := (&keyseal.MachineIDProvider{Path: filepath.Join(dir, "db.key")}).Key()
+	// The key is sealed with the strongest method this PC offers (TPM, then
+	// DPAPI on Windows or the machine id on Linux); see docs/KEYS.md.
+	kp := keyseal.Default(filepath.Join(dir, "db.key"))
+	kp.Logf = func(format string, args ...any) { slog.Info(fmt.Sprintf(format, args...)) }
+	key, err := kp.Key()
 	if err != nil {
 		return nil, err
+	}
+	if m, err := kp.Method(); err == nil {
+		slog.Info("database key protected", "method", m)
 	}
 	return store.Open(filepath.Join(dir, "trafficam.db"), key)
 }
