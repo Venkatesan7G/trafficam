@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -68,8 +69,23 @@ func autostartEnabled() (bool, error) {
 	return hasRunValue(registry.CURRENT_USER) || startsForEveryone(), nil
 }
 
-// openBrowser opens a local trafficam link in the user's default browser.
+// openBrowser opens a local trafficam link in a window of its own, without
+// tabs or an address bar, using Microsoft Edge (part of Windows 10 and 11).
+// Without Edge it opens in the user's default browser.
 func openBrowser(u string) error {
+	for _, dir := range []string{"ProgramFiles(x86)", "ProgramFiles", "LocalAppData"} {
+		root := os.Getenv(dir)
+		if root == "" {
+			continue
+		}
+		edge := filepath.Join(root, "Microsoft", "Edge", "Application", "msedge.exe")
+		if _, err := os.Stat(edge); err != nil {
+			continue
+		}
+		if exec.Command(edge, "--app="+u, "--window-size=760,600").Start() == nil {
+			return nil
+		}
+	}
 	return exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", u).Start()
 }
 

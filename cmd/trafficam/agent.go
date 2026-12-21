@@ -9,7 +9,7 @@ package main
 //	trafficam agent -test           show one test notification and exit
 //	trafficam agent -autostart on   start the agent every time you log in (off to undo)
 //	trafficam status                print the watcher's status
-//	trafficam ui                    open the trafficam window (progress, alerts, lists, self-check)
+//	trafficam ui                    open the trafficam window (overview, alerts, lists, self-check)
 //	trafficam check                 check that everything is installed and working
 //
 // On Linux your user must be in the "trafficam" group to read alerts from a

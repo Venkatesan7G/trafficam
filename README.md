@@ -168,13 +168,13 @@ text is cleaned before it is shown and is never run or opened.
 ### The trafficam window
 
 ```sh
-trafficam ui       # open it in your browser (clicking a notification does too)
+trafficam ui       # open it (clicking a notification does too)
 trafficam check    # the same self-check, in the terminal; exit code 1 if something is wrong
 ```
 
-![Progress screen](docs/images/window-progress.png)
+![Overview screen](docs/images/window-progress.png)
 
-- **Progress:** where trafficam is on its 30-day learning ramp (Listening, then
+- **Overview:** whether anything needs your attention, where trafficam is on its 30-day learning ramp (Listening, then
   Settling in, Watching and Guarding), how many programs and destinations it
   has learned, and how many alerts it raised this week.
 - **Alerts:** each alert with its reasons. **OK** means "I know about this".
@@ -187,6 +187,10 @@ trafficam check    # the same self-check, in the terminal; exit code 1 if someth
   `trafficam check` for the same list.
 
 ![Alerts](docs/images/window-alerts.png)
+
+On Windows, `trafficam ui` opens a window of its own using Microsoft Edge, or
+your default browser if Edge is missing. On Linux it opens in your browser. The
+window follows your light or dark setting.
 
 The window is served by `trafficam agent` on `127.0.0.1` only, on a random
 port. Getting in needs a one-time link, which is used up on first use, so a
