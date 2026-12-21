@@ -92,6 +92,16 @@ func askRunningAgent() (string, error) {
 	return string(u), nil
 }
 
+// waitForAgent asks an agent that was just started for a link, until it answers.
+func waitForAgent(max time.Duration) (string, error) {
+	for deadline := time.Now().Add(max); ; time.Sleep(200 * time.Millisecond) {
+		u, err := askRunningAgent()
+		if err == nil || time.Now().After(deadline) {
+			return u, err
+		}
+	}
+}
+
 // newWindow builds the window server used by the agent and by "trafficam ui".
 func newWindow(addrs []string, desk notify.Desktop, agentRunning bool, log *slog.Logger) *ui.Server {
 	return &ui.Server{
@@ -128,7 +138,21 @@ func uiCommand(args []string) error {
 	if u, err := askRunningAgent(); err == nil {
 		return openBrowser(u)
 	}
-	// No agent running: serve the window from here until Ctrl+C.
+	// No agent running: start it, so the window stays available and alerts
+	// are shown.
+	if *api == "" {
+		err := startAgent()
+		if err == nil {
+			var u string
+			if u, err = waitForAgent(10 * time.Second); err == nil {
+				return openBrowser(u)
+			}
+		}
+		if windowed != "" { // no terminal, so nothing could stop the fallback below
+			return fmt.Errorf("could not open the trafficam window: %w", err)
+		}
+	}
+	// Otherwise serve the window from here until Ctrl+C.
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	w := newWindow(apiAddrs(*api), notify.New(), false, log)
 	l, err := w.Listen()

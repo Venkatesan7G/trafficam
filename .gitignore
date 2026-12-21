@@ -6,3 +6,5 @@
 capture*.jsonl*
 /dist/
 /out/
+
+/cmd/trafficam/*.syso

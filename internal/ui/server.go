@@ -366,5 +366,5 @@ func denied(w http.ResponseWriter) {
 	w.WriteHeader(http.StatusForbidden)
 	io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>trafficam</title>
 <body><h1>trafficam</h1><p>This link has expired or was already used.</p>
-<p>Open trafficam again from a notification, or run <code>trafficam ui</code>.</p></body>`)
+<p>Open trafficam again from the Start menu or a notification, or run <code>trafficam ui</code>.</p></body>`)
 }

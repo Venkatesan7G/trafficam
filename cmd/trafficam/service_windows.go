@@ -14,7 +14,8 @@ package main
 //
 // "install" registers the current trafficam.exe with the Service Control
 // Manager (SCM), set to start automatically and to restart itself if it ever
-// crashes (5 s, then 30 s, then 1 min). Its data lives in
+// crashes (5 s, then 30 s, then 1 min). If the service exists already (an
+// upgrade), it is updated instead. Its data lives in
 // %ProgramData%\trafficam, locked so only SYSTEM and Administrators can read
 // it. The log goes to %ProgramData%\trafficam\trafficam.log.
 //
@@ -24,6 +25,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -75,7 +77,7 @@ func serviceCommand(args []string) error {
 	case "uninstall":
 		return uninstallService()
 	case "start":
-		return controlService(func(s *mgr.Service) error { return s.Start() }, "started")
+		return controlService(startService, "started")
 	case "stop":
 		return controlService(func(s *mgr.Service) error { _, err := s.Control(svc.Stop); return err }, "asked to stop")
 	case "run":
@@ -98,10 +100,6 @@ func installService(data string, lf listFiles) error {
 		return fmt.Errorf("connecting to the Service Control Manager (run this from an administrator terminal): %w", err)
 	}
 	defer m.Disconnect()
-	if s, err := m.OpenService(serviceName); err == nil {
-		s.Close()
-		return fmt.Errorf("service %q is already installed; run 'trafficam service uninstall' first", serviceName)
-	}
 	// The SCM starts: trafficam.exe service run -data ... [-blocklist ...]
 	args := []string{"service", "run", "-data", data}
 	for flagName, v := range map[string]string{"blocklist": lf.blocklist, "watch": lf.watch, "ignore": lf.ignore, "asn": lf.asn} {
@@ -110,12 +108,27 @@ func installService(data string, lf listFiles) error {
 			args = append(args, "-"+flagName, abs)
 		}
 	}
-	s, err := m.CreateService(serviceName, exe, mgr.Config{
-		DisplayName: serviceDisplay,
-		Description: serviceDesc,
-		StartType:   mgr.StartAutomatic,
-	}, args...)
+	s, err := m.OpenService(serviceName)
+	if err == nil {
+		// Already installed (an upgrade): point it at this program and flags.
+		// Deleting and creating it again fails while any other program, such
+		// as the Services window, has it open.
+		var cmdLine *uint16
+		if cmdLine, err = windows.UTF16PtrFromString(windows.ComposeCommandLine(append([]string{exe}, args...))); err == nil {
+			err = windows.ChangeServiceConfig(s.Handle, windows.SERVICE_NO_CHANGE, windows.SERVICE_AUTO_START,
+				windows.SERVICE_NO_CHANGE, cmdLine, nil, nil, nil, nil, nil, nil)
+		}
+	} else {
+		s, err = m.CreateService(serviceName, exe, mgr.Config{
+			DisplayName: serviceDisplay,
+			Description: serviceDesc,
+			StartType:   mgr.StartAutomatic,
+		}, args...)
+	}
 	if err != nil {
+		if s != nil {
+			s.Close()
+		}
 		return err
 	}
 	defer s.Close()
@@ -173,6 +186,26 @@ func controlService(do func(*mgr.Service) error, done string) error {
 	return nil
 }
 
+// startService starts the service and waits a moment to see that it stays up:
+// Windows reports success even if it stops again right away, for example
+// because the database can't be opened.
+func startService(s *mgr.Service) error {
+	if err := s.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
+		return err
+	}
+	for i := 0; i < 8; i++ {
+		time.Sleep(500 * time.Millisecond)
+		st, err := s.Query()
+		if err != nil {
+			return err
+		}
+		if st.State == svc.Stopped {
+			return fmt.Errorf("the service stopped again right after starting; see %s", filepath.Join(serviceDataDir(), "trafficam.log"))
+		}
+	}
+	return nil
+}
+
 // makePrivateDir creates dir and sets its permissions so only SYSTEM and
 // the Administrators group can open it (no inherited "Users can read").
 // The database is encrypted, but the key file sits next to it.
@@ -201,7 +234,7 @@ func runService(data string, lf listFiles) error {
 		return err
 	}
 	// A service has no console: send the log to a file in the data folder.
-	if f, err := os.OpenFile(filepath.Join(data, "trafficam.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+	if f, err := openLog(filepath.Join(data, "trafficam.log")); err == nil {
 		os.Stderr, os.Stdout = f, f
 	}
 	return svc.Run(serviceName, &winService{data: data, lf: lf})

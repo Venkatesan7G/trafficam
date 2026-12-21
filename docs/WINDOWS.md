@@ -60,16 +60,14 @@ is installed.
 
 You need [Go 1.24+](https://go.dev/dl/) and a C compiler for the encrypted
 database ([MSYS2](https://www.msys2.org/) then `pacman -S mingw-w64-ucrt-x86_64-gcc`,
-and add `C:\msys64\ucrt64\bin` to PATH), or skip building and download
-`trafficam-windows-amd64` from the "Artifacts" box of the latest CI run on
-the Actions tab.
+and add `C:\msys64\ucrt64\bin` to PATH). To just use trafficam, run the
+installer instead (see the README).
 
 Open **Terminal as administrator** (right-click Start, "Terminal (Admin)"), then:
 
 ```powershell
 git clone https://github.com/Venkatesan7G/trafficam
 cd trafficam
-git checkout claude/project-thread-yrfttw   # until the PR is merged
 
 # 1. The capture check (about 20 s). Look for "Q1 PASS" and "Q2 PASS".
 go test -v -run LiveCapture ./internal/collector/etw/
@@ -90,9 +88,19 @@ Get-Content C:\ProgramData\trafficam\trafficam.log -Wait   # Ctrl+C to stop read
 Note: `dump` after the service needs `-data C:\ProgramData\trafficam`, and that
 folder is readable by Administrators only.
 
+## The two programs
+
+`trafficam.exe` is for the terminal and the service. `trafficamw.exe` is the
+same program built without a console window; the Start menu entry and the agent
+use it. Its log is `%AppData%\trafficam\agent.log`.
+
+The service cannot show anything on your desktop, so the agent does that. The
+installer starts it for everyone who signs in; each user can turn it off in
+Settings > Apps > Startup.
+
 ## Not done yet
 
-- Desktop notifications: the service runs in session 0 and cannot show
-  toasts; alerts go to the log until a small tray helper exists.
-- Key protection is still the portable `MachineIDProvider`; DPAPI/TPM is a follow-up.
+- Notifications, the window and the installer have not been seen on a real
+  Windows desktop.
+- The programs and the installer are not signed.
 - 32-bit Windows is not supported.

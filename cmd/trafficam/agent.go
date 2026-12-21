@@ -20,9 +20,11 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -63,7 +65,11 @@ func agentCommand(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if !onlyAgent() {
+		fmt.Println("the trafficam agent is already running")
+		return nil
+	}
+	log := slog.New(slog.NewTextHandler(agentLog(), nil))
 	if err := desk.Check(); err != nil {
 		log.Warn("desktop notifications may not work", "err", err)
 	}
@@ -88,6 +94,31 @@ func agentCommand(args []string) error {
 	}
 	log.Info("trafficam agent started", "notifications", desk.Name())
 	return agent.New(agent.Config{Connect: agent.ConnectAny(addrs), Desktop: desk, Log: log, WindowURL: windowURL}).Run(ctx)
+}
+
+// agentLog is where the agent writes its log: the terminal, or agent.log in
+// the user's own trafficam folder for trafficamw.exe, which has no terminal.
+func agentLog() io.Writer {
+	p := launcherFile()
+	if windowed == "" || p == "" {
+		return os.Stderr
+	}
+	p = filepath.Join(filepath.Dir(p), "agent.log")
+	os.MkdirAll(filepath.Dir(p), 0o700)
+	f, err := openLog(p)
+	if err != nil {
+		return io.Discard
+	}
+	return f
+}
+
+// openLog opens a log file for appending. A log over 5 MB is first moved to
+// <name>.old, replacing the previous one, so logs can't fill the disk.
+func openLog(path string) (*os.File, error) {
+	if st, err := os.Stat(path); err == nil && st.Size() > 5<<20 {
+		os.Rename(path, path+".old")
+	}
+	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 }
 
 func statusCommand(args []string) error {

@@ -9,9 +9,11 @@ import (
 	"unicode/utf16"
 )
 
-// powershellAUMID is the app identity Windows already knows for PowerShell,
-// so toasts work without registering trafficam with the Start menu.
-// The installer (separate work) can register a proper "trafficam" identity.
+// Windows shows a toast only for an app identity (AUMID) it knows.
+// trafficamAUMID is registered by the installer, and shows the trafficam name
+// and icon. Without the installer, powershellAUMID is used instead: Windows
+// always knows it, but the toast then says "Windows PowerShell".
+const trafficamAUMID = "Venkatesan7G.trafficam"
 const powershellAUMID = `{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe`
 
 func xmlText(s string) string {
@@ -58,7 +60,7 @@ func toastXML(n Note) string {
 // toastScript is the PowerShell that shows the toast. The XML sits in a
 // single-quoted here-string (no variable expansion); it cannot end the string
 // early because it is a single line and never starts a line with '@.
-func toastScript(n Note) string {
+func toastScript(n Note, aumid string) string {
 	return `$ErrorActionPreference = 'Stop'
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
@@ -66,7 +68,7 @@ $x = New-Object Windows.Data.Xml.Dom.XmlDocument
 $x.LoadXml(@'
 ` + toastXML(n) + `
 '@)
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('` + powershellAUMID + `').Show([Windows.UI.Notifications.ToastNotification]::new($x))
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('` + aumid + `').Show([Windows.UI.Notifications.ToastNotification]::new($x))
 `
 }
 

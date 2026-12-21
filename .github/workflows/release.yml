@@ -139,8 +139,7 @@ jobs:
         shell: bash
         env: { CGO_ENABLED: '1' }
         run: |
-          mkdir -p dist
-          go build -trimpath -ldflags "-s -w -X main.version=${{ steps.ver.outputs.version }}" -o dist/trafficam.exe ./cmd/trafficam
+          bash packaging/windows/build.sh "${{ steps.ver.outputs.version }}"
           ./dist/trafficam.exe version
 
       - name: Install Inno Setup if the runner lacks it
@@ -163,7 +162,7 @@ jobs:
           Move-Item "dist\trafficam-$v-windows-amd64-setup.exe" out\
           $z = "trafficam-$v-windows-amd64"
           New-Item -ItemType Directory -Force $z | Out-Null
-          Copy-Item dist\trafficam.exe, LICENSE, README.md, docs\WINDOWS.md, packaging\lists\*.txt $z
+          Copy-Item dist\trafficam.exe, dist\trafficamw.exe, LICENSE, README.md, docs\WINDOWS.md, packaging\lists\*.txt $z
           Compress-Archive -Path $z -DestinationPath "out\$z.zip"
           Get-ChildItem out
 
