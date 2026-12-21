@@ -21,14 +21,14 @@ license: GPL-3.0-or-later
 depends:
   - libc6
   - passwd # groupadd and usermod
-recommends:
-  - xdg-utils # opens the window
+suggests:
+  - xdg-utils # opens the window; every desktop has it already
 overrides:
   rpm:
     depends:
       - glibc
       - shadow-utils
-    recommends:
+    suggests:
       - xdg-utils
 
 contents:

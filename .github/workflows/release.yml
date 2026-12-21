@@ -158,7 +158,7 @@ jobs:
           # Changing a list from the window has to reach /etc/trafficam.
           curl -sS --fail-with-body --unix-socket /run/trafficam/api.sock -H 'Content-Type: application/json' \
             -d '{"pattern":"list-check.example"}' http://trafficam/v1/lists/watch/add
-          grep -q list-check.example /etc/trafficam/watch.txt
+          sudo grep -q list-check.example /etc/trafficam/watch.txt
           # Someone outside the group must be turned away.
           if sudo -u nobody curl -sS -m 10 --unix-socket /run/trafficam/api.sock http://trafficam/v1/status; then echo "another user got in"; exit 1; fi
           sudo apt-get purge -y trafficam
