@@ -34,6 +34,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  GOTOOLCHAIN: auto # Go fetches the version in go.mod if the runner's is older
+
 jobs:
   test:
     strategy:
@@ -45,9 +48,16 @@ jobs:
     # anything past 20 means something is stuck.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.24' }
+      # Fetches this exact commit with plain git. The repository allows only its
+      # own actions, so these workflows use no "uses:" steps at all.
+      - name: Get the code
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          go version
       - run: go vet ./...
         timeout-minutes: 5
       - run: go test -timeout 5m ./...
@@ -66,15 +76,6 @@ jobs:
         if: runner.os == 'Windows'
         run: go build -o trafficam.exe ./cmd/trafficam
         timeout-minutes: 5
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows'
-        timeout-minutes: 3
-        with:
-          name: trafficam-windows-amd64
-          path: trafficam.exe
-          # Test builds are for a quick look only; real downloads come from
-          # the release workflow. Keeping them 7 days saves storage quota.
-          retention-days: 7
 
   # Linux eBPF collector: rebuild the eBPF bytecode from C, then load it into
   # the runner's real kernel and check the flows (needs sudo, which GitHub's
@@ -87,9 +88,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.24' }
+      # Fetches this exact commit with plain git. The repository allows only its
+      # own actions, so these workflows use no "uses:" steps at all.
+      - name: Get the code
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          go version
       - run: uname -a
       - name: Install clang and libbpf headers
         run: sudo apt-get update && sudo apt-get install -y clang llvm libbpf-dev
@@ -126,9 +134,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.24' }
+      # Fetches this exact commit with plain git. The repository allows only its
+      # own actions, so these workflows use no "uses:" steps at all.
+      - name: Get the code
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          go version
       - name: Install swtpm
         timeout-minutes: 4
         run: sudo apt-get update && sudo apt-get install -y swtpm

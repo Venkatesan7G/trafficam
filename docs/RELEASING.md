@@ -15,29 +15,24 @@ On Windows, run the same script from Git Bash with a MinGW-w64 `gcc` on your
 PATH. The installer appears in `dist/`. Without `ISCC` it only builds
 `trafficam.exe` and `trafficamw.exe`.
 
-To publish it, open **Releases > Draft a new release** on GitHub, create the tag
-`v0.1.0`, attach the installer and a `SHA256SUMS.txt`, and copy the notes from
-[CHANGELOG.md](../CHANGELOG.md). Change the download link in the README to the
-new version. Pushing the tag also starts the workflow below if GitHub Actions
-is switched on for the repository.
+## Making a release
 
-## Building with GitHub Actions
+GitHub Actions builds, tests and publishes the downloads
+(`.github/workflows/release.yml`). Ordinary pushes build nothing.
 
-Downloads are built by `.github/workflows/release.yml`. Nothing is built on
-ordinary pushes; only a version tag starts a release build.
+1. Add a `## <version> (<date>)` section to [CHANGELOG.md](../CHANGELOG.md). It
+   becomes the release notes.
+2. Change the download link in the README to the new version.
+3. Put the new version, such as `0.1.0`, in `packaging/VERSION`.
+4. Merge that to `main`.
 
-### Making a release
+The release appears under *Releases* once every build and test has passed. A
+version with a suffix, such as `0.1.0-beta.1`, is marked as a pre-release. If a
+build fails, nothing is published: fix it, then press **Run workflow** on the
+*release* workflow in the Actions tab.
 
-```sh
-git checkout main && git pull
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-About 10 minutes later a **draft** release appears under *Releases*. Open it,
-check the files and the notes, and press **Publish release**. Until then
-nobody else can see it. To throw a bad build away, delete the draft and the
-tag (`git push origin :v0.1.0`), fix, and tag again.
+The workflows use plain commands only, no `uses:` steps, because the repository
+allows only its own actions.
 
 ## What gets built
 
@@ -58,16 +53,16 @@ Removing a package or uninstalling on Windows keeps your encrypted database,
 so a reinstall carries on learning. `sudo apt purge trafficam` (or answering
 "Yes" in the Windows uninstaller) deletes it too.
 
-## Every GitHub Actions build is tested before it is attached
+## Every build is tested before it is published
 
 - Linux: the `.deb` is installed on the runner, `trafficam version` runs, the
   systemd unit is checked with `systemd-analyze verify`, then it is purged.
-- Windows: the installer runs silently, the service must reach *Running*,
-  then the uninstaller must remove it.
-- Tag builds also run `go vet` and `go test` first.
+- Windows: the installer runs silently, the service must reach *Running*
+  and see live traffic, then the uninstaller must remove it.
+- `go vet` and `go test` run first.
 
 A pull request that touches `packaging/` or the release workflow runs the
-same build and checks, but creates no release.
+same build and checks, but publishes nothing.
 
 ## Not done yet
 
