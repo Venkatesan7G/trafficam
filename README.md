@@ -45,8 +45,8 @@ on your machine will be noticed.
 | Optional pretrained prior (head C) | Loader and trainer work; no real weights shipped yet |
 | **Real capture on Linux (eBPF)** | **Not started** |
 | **Real capture on Windows (ETW)** | Works: `trafficam live` and `trafficam service install`; see [docs/WINDOWS.md](docs/WINDOWS.md) |
-| Desktop notifications | Not started (alerts print to the log) |
-| Learning ramp shown to the user | Not started |
+| Desktop notifications | Working on Linux (tested); Windows toast built, needs a check on a real desktop. See below |
+| Learning ramp shown to the user, alert view, self-check | Working: `trafficam ui` and `trafficam check` |
 
 Today you can run the whole pipeline on synthetic or recorded traffic and see
 the rules and the model raise alerts. It will not yet watch your real network.
@@ -91,8 +91,8 @@ Common flags:
 |---|---|
 | `-data DIR` | Where the encrypted database and key live (default: your user config folder, `trafficam/`) |
 | `-blocklist FILE` | Known-bad snapshot. Matches always alert. Off unless given |
-| `-watch FILE` | Your "alert me anyway" list |
-| `-ignore FILE` | Your "ignore" list. Silences novelty alerts and the model, never blocklist or watch hits |
+| `-watch FILE` | Your "alert me anyway" list (default: `watch.txt` in the data folder) |
+| `-ignore FILE` | Your "ignore" list (default: `ignore.txt` in the data folder). Silences novelty alerts and the model, never blocklist or watch hits |
 | `-asn FILE` | Offline table that adds network owner (ASN) and country to each row |
 | `-prior FILE` | Optional pretrained prior-risk weights (head C). Off unless given |
 
@@ -119,6 +119,92 @@ Record and replay:
 
 Recordings contain program paths and host names. Read one before sharing it.
 
+### Desktop notifications
+
+The watcher runs as root (Linux) or as a Windows service, and a service can't
+show anything on your desktop. So a second, small program runs as you, gets
+the alerts from the watcher and shows them as normal desktop notifications:
+
+```sh
+trafficam agent -test            # check that a notification appears
+trafficam agent -autostart on    # start the agent every time you log in
+trafficam agent                  # or run it now
+trafficam status                 # how the watcher is doing (stage, flows, unread alerts)
+```
+
+The two talk over a **local socket** (Linux, `/run/trafficam/api.sock`) or a
+**named pipe** (Windows, `\\.\pipe\trafficam`). It isn't a network port, so
+no other computer can reach it. The operating system checks who is
+connecting before anything is read:
+
+- **Linux:** root, or members of the `trafficam` group. Add yourself once:
+  `sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER`, then log
+  out and back in.
+- **Windows:** SYSTEM, Administrators and the signed-in user.
+
+The agent never floods you. It shows at most 3 notifications a minute and
+sums up the rest ("5 new alerts"). Alerts raised while you were logged out
+are shown once when you log in. Host names come from the network, so the
+text is cleaned before it is shown and is never run or opened.
+
+### The trafficam window
+
+```sh
+trafficam ui       # open it in your browser (clicking a notification does too)
+trafficam check    # the same self-check, in the terminal; exit code 1 if something is wrong
+```
+
+![Progress screen](docs/images/window-progress.png)
+
+- **Progress:** where trafficam is on its 30-day learning ramp (Listening, then
+  Settling in, Watching and Guarding), how many programs and destinations it
+  has learned, and how many alerts it raised this week.
+- **Alerts:** each alert with its reasons. **OK** means "I know about this".
+  **Don't show again** puts exactly that program and destination on your ignore
+  list. If a program keeps doing the same thing, you get one alert with a
+  count, not one alert a minute.
+- **Lists:** add to your watch list, take rules off your ignore list.
+- **Self-check:** is the service running, is it seeing traffic, do
+  notifications work, does the agent start at login. Installers run
+  `trafficam check` for the same list.
+
+![Alerts](docs/images/window-alerts.png)
+
+The window is served by `trafficam agent` on `127.0.0.1` only, on a random
+port. Getting in needs a one-time link, which is used up on first use, so a
+link left in your browser history doesn't work again and other users on the
+PC can't get in. It loads nothing from the internet.
+
+**What the desktop can change.** The window, and anything else running as
+you, can make trafficam *louder* (add to the watch list, take rules off the
+ignore list, press OK). It can make trafficam *quieter* only for one alert
+you were actually shown ("Don't show again"). Other quieting changes, such as
+new ignore rules or removing watch rules, need an administrator
+(`trafficam lists ...`), so malware running as you can't quietly whitelist
+itself.
+
+### Your watch and ignore lists
+
+You do not need to edit files by hand. Use `trafficam lists` (with `sudo` on
+Linux, or from an administrator terminal on Windows, when the watcher runs as a
+service, because its data folder is locked to administrators):
+
+```sh
+trafficam lists                                   # show both lists
+trafficam lists add watch example.org             # always tell me about example.org
+trafficam lists add ignore updates.example.net -note "my backup tool"
+trafficam lists add ignore 198.51.100.0/24 curl   # only for the program curl
+trafficam lists add ignore -program backupd       # every destination of one program or service
+trafficam lists add watch -program powershell.exe # tell me about everything this program connects to
+trafficam lists remove ignore updates.example.net
+trafficam lists edit watch                        # open the file in a text editor
+```
+
+Each change is checked before it is saved, so a typo cannot break the list.
+The running watcher notices the change within a few seconds; nothing needs a
+restart. If you edit the file by hand and make a mistake, the watcher keeps
+using the last good version and writes the problem to its log.
+
 ### List file format
 
 Used by `-blocklist`, `-watch` and `-ignore`. One rule per line, `#` starts a
@@ -129,7 +215,12 @@ evil.example.com            # a domain; also matches sub.evil.example.com
 203.0.113.7                 # one IP address
 198.51.100.0/24             # a network
 cdn.example.net firefox     # applies only to the program "firefox"
+* backupd                   # every destination of the program or service "backupd"
 ```
+
+The program can be its name, its full path, or the service it runs (a Windows
+service such as `wuauserv`, or a systemd unit such as `chronyd.service`).
+Ignoring a whole program never silences the known-bad list or your watch list.
 
 The `-asn` file is CSV, one network per line: `cidr,asn,country`, for example
 `93.184.216.0/24,15133,US`.
@@ -151,7 +242,7 @@ The `-asn` file is CSV, one network per line: `cidr,asn,country`, for example
 3. **Scoring** combines the always-alert rules and the model. If the model
    fails, the rules still answer.
 4. Rows and verdicts go into the **encrypted database**.
-5. Alerts go to a **notifier** (currently the log).
+5. Alerts are stored and handed to **trafficam agent**, which shows desktop notifications and serves the trafficam window.
 
 The always-alert rules:
 
@@ -199,9 +290,9 @@ Roughly in order:
 2. **Windows capture** with ETW (needs administrator; no driver).
 3. **Real-traffic measurement**: volunteer recordings, planted attacks in a
    test VM, and an ablation of rules versus rules plus model.
-4. **Desktop notifications** on both systems.
-5. **A learning ramp** you can see: Listening, Settling in, Watching, Guarding.
-6. **Stronger key sealing**: Windows TPM/DPAPI and Linux TPM2 (in review, see [docs/KEYS.md](docs/KEYS.md)).
+4. ~~Desktop notifications~~ (done: `trafficam agent`).
+5. ~~A learning ramp you can see~~ (done: `trafficam ui`).
+6. ~~Stronger key sealing~~ (done: Windows TPM/DPAPI and Linux TPM2, see [docs/KEYS.md](docs/KEYS.md)).
 7. **Tamper response**: loud alert if the database or key is tampered with.
 8. **Signed offline knowledge packs** for updating the blocklist and model prior
    by hand, with no update server.

@@ -10,13 +10,22 @@
 //	trafficam dump   [-data DIR]               print what is stored
 //	trafficam live   [-data DIR]               watch this PC's real traffic (needs admin/root)
 //	trafficam service install|uninstall|start|stop   (Windows) run "live" as a Windows service
+//	trafficam lists [show|add|remove|edit|path] ...  view and change your watch and ignore lists
+//	trafficam agent [-test] [-autostart on|off]       show alerts as desktop notifications (run as yourself)
+//	trafficam status                                 ask the running watcher how it is doing
+//	trafficam ui                                     open the trafficam window in your browser
+//	trafficam check [-json]                          install-time self-check (exit code 1 on a problem)
 //
 // Optional offline lists, all off unless a file is given (see docs/ARCHITECTURE.md):
 //
 //	-blocklist FILE   known-bad snapshot: matches always alert
-//	-watch FILE       your "alert me anyway" list
-//	-ignore FILE      your "ignore" list
+//	-watch FILE       your "alert me anyway" list (default: <data>/watch.txt if it exists)
+//	-ignore FILE      your "ignore" list (default: <data>/ignore.txt if it exists)
+//
+// The watch and ignore lists are re-read automatically when they change.
+//
 //	-asn FILE         offline CIDR -> ASN,country table
+//	-api ADDR         local socket/pipe for the desktop agent (live: on by default; demo/replay: off)
 package main
 
 import (
@@ -43,6 +52,7 @@ import (
 	"github.com/Venkatesan7G/trafficam/internal/rules"
 	"github.com/Venkatesan7G/trafficam/internal/service"
 	"github.com/Venkatesan7G/trafficam/internal/store"
+	"github.com/Venkatesan7G/trafficam/internal/userlists"
 )
 
 func main() {
@@ -50,7 +60,7 @@ func main() {
 		if runningAsService() { // started by the Windows Service Control Manager
 			os.Args = append(os.Args, "service", "run")
 		} else {
-			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|version [flags]")
+			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|lists|agent|status|ui|check|version [flags]")
 			os.Exit(2)
 		}
 	}
@@ -67,6 +77,14 @@ func main() {
 		}
 		return
 	}
+	if sub, ok := map[string]func([]string) error{"lists": listsCommand, "agent": agentCommand, "status": statusCommand,
+		"ui": uiCommand, "check": checkCommand}[cmd]; ok {
+		if err := sub(args); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	data := fs.String("data", defaultDataDir(), "folder for the encrypted database and key")
 	n := fs.Int("n", 600, "demo/record: number of synthetic flows")
@@ -77,6 +95,7 @@ func main() {
 	fs.StringVar(&lf.ignore, "ignore", "", "your ignore list")
 	fs.StringVar(&lf.asn, "asn", "", "offline ASN/country table (CSV)")
 	fs.StringVar(&lf.prior, "prior", "", "head C prior-risk weights (TCW1 file); empty = head C off")
+	fs.StringVar(&lf.api, "api", "", "local API socket/pipe for the desktop agent (default for live: the system one; demo/replay: off)")
 	fs.Parse(args)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -158,7 +177,7 @@ func openStore(dir string) (*store.Store, error) {
 }
 
 // listFiles are the optional offline files named on the command line.
-type listFiles struct{ blocklist, watch, ignore, asn, prior string }
+type listFiles struct{ blocklist, watch, ignore, asn, prior, api string }
 
 func loadList(path string) (*blocklist.List, error) {
 	if path == "" {
@@ -175,10 +194,24 @@ func run(ctx context.Context, dir string, c collector.Collector, oneShot bool, l
 	}
 	defer st.Close()
 
-	var lists [3]*blocklist.List
-	for i, p := range []string{lf.blocklist, lf.watch, lf.ignore} {
-		if lists[i], err = loadList(p); err != nil {
-			return err
+	known, err := loadList(lf.blocklist)
+	if err != nil {
+		return err
+	}
+	// Your own lists live in the data folder unless named on the command
+	// line, and are re-read when they change ("trafficam lists add ...").
+	var userLists [2]*blocklist.Reloading
+	for i, k := range []userlists.Kind{userlists.Watch, userlists.Ignore} {
+		p := []string{lf.watch, lf.ignore}[i]
+		if p == "" {
+			p = userlists.Path(dir, k)
+		}
+		if userLists[i], err = blocklist.NewReloading(p); err != nil {
+			return fmt.Errorf("your %s list: %w", k, err)
+		}
+		k := k
+		userLists[i].OnError = func(e error) {
+			log.Error("your "+string(k)+" list has a mistake; still using the previous version", "err", e)
 		}
 	}
 	var enricher aggregate.Enricher
@@ -219,7 +252,7 @@ func run(ctx context.Context, dir string, c collector.Collector, oneShot bool, l
 
 	scorer, err := rules.NewScorer(rules.Config{
 		Baseline:  &baseline.Tracker{B: st},
-		Blocklist: lists[0], AlertAnyway: lists[1], Ignore: lists[2],
+		Blocklist: known, WatchSource: userLists[0], IgnoreSource: userLists[1],
 	}, learner)
 	if err != nil {
 		return err
@@ -233,12 +266,24 @@ func run(ctx context.Context, dir string, c collector.Collector, oneShot bool, l
 		return err
 	}))
 
+	// Alerts are stored and passed to the desktop agent (trafficam agent).
+	br := newBridge(st, dir, c.Name(), lf, oneShot, log)
+	if br.task != nil {
+		tasks = append(tasks, *br.task)
+	}
+	tasks = append(tasks, service.Every("prune-alerts", time.Hour, 24*time.Hour, func(context.Context) error {
+		_, err := st.AlertsPruneBefore(time.Now().AddDate(0, 0, -90))
+		return err
+	}))
+
 	svc, err := service.New(service.Config{
 		Collector: c, Store: st, OneShot: oneShot, Scorer: scorer, Tasks: tasks, Enrich: enricher, Log: log,
+		Notifier: br.hub,
 	})
 	if err != nil {
 		return err
 	}
+	br.svc.Store(svc)
 	if err := svc.Run(ctx); err != nil {
 		return err
 	}
