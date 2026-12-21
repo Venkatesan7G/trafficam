@@ -2,17 +2,16 @@
    sidebar, one centred column of bordered groups, a thin status footer.
    Every colour is defined here once per theme. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #fbfbfb; --text: #0f0f0f; --muted: #636363; --line: #e2e2e2; --edge: #8a8a8a; --wash: #f1f1f1;
   --accent: #2f5fc4; --on-accent: #fff; --pick: #cddcfa;
   --ok: #2f7d5b; --warn: #a85a00; --bad: #c81e1e; --warn-wash: #f8ecdd; --bad-wash: #f9e4e4;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #2b2b2a; --text: #fbfbfb; --muted: #b0afad; --line: #434240; --edge: #8f8d8a; --wash: #363534;
-    --accent: #9dbcfa; --on-accent: #16213a; --pick: #41527a;
-    --ok: #86c9a4; --warn: #fbbf24; --bad: #fb8f8f; --warn-wash: #494028; --bad-wash: #4d3533;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #2b2b2a; --text: #fbfbfb; --muted: #b0afad; --line: #434240; --edge: #8f8d8a; --wash: #363534;
+  --accent: #9dbcfa; --on-accent: #16213a; --pick: #41527a;
+  --ok: #86c9a4; --warn: #fbbf24; --bad: #fb8f8f; --warn-wash: #494028; --bad-wash: #4d3533;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -30,7 +29,7 @@ code { font: .92em ui-monospace, "Cascadia Mono", Consolas, monospace; backgroun
 .muted, .hint, .text p, .block p { color: var(--muted); }
 
 /* Sidebar */
-.side { border-right: 1px solid var(--line); padding: 0 8px; }
+.side { display: flex; flex-direction: column; border-right: 1px solid var(--line); padding: 0 8px; }
 .brand { display: flex; align-items: center; gap: 8px; padding: 16px 8px; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
 .tabs { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
 .tabs button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
@@ -38,6 +37,14 @@ code { font: .92em ui-monospace, "Cascadia Mono", Consolas, monospace; backgroun
 .tabs button[aria-current] { background: var(--pick); }
 .icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .badge { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--text); color: var(--bg); font-size: 12px; line-height: 20px; text-align: center; }
+
+.theme { display: flex; align-items: center; gap: 8px; width: 100%; margin: auto 0 8px; padding: 8px; border: 0; background: none; text-align: left; font-size: 13px; color: var(--muted); }
+.theme:hover { background: var(--wash); }
+.theme .knob { margin-left: auto; width: 28px; height: 16px; border-radius: 8px; background: var(--edge); }
+.theme .knob::before { content: ""; display: block; width: 12px; height: 12px; margin: 2px; border-radius: 50%; background: var(--bg); transition: translate .15s; }
+[data-theme="dark"] .theme .knob { background: var(--accent); }
+[data-theme="dark"] .theme .knob::before { translate: 12px 0; }
+:root:not([data-theme="dark"]) .theme .moon, [data-theme="dark"] .theme .sun { display: none; }
 
 /* Content */
 main { overflow-y: auto; padding: 16px; }
@@ -69,6 +76,8 @@ main { overflow-y: auto; padding: 16px; }
 .alert .foot { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
 .alert details { font-size: 13px; color: var(--muted); }
 .alert summary { cursor: pointer; }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 16px; margin: 0; font-size: 13px; color: var(--muted); }
+.facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; user-select: text; }
 .alert dl { flex-basis: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 16px; margin: 6px 0 0; }
 .alert dd { margin: 0; color: var(--text); overflow-wrap: anywhere; user-select: text; }
 .alert .actions { display: flex; gap: 8px; margin-left: auto; }
@@ -117,6 +126,8 @@ footer { grid-column: 1 / -1; display: flex; justify-content: space-between; gap
   body { grid-template-columns: 56px minmax(0, 1fr); }
   .side .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .tabs button { position: relative; justify-content: center; }
+  .theme { justify-content: center; }
+  .theme .knob { display: none; }
   .badge { position: absolute; top: 0; right: 0; min-width: 16px; padding: 0 4px; font-size: 11px; line-height: 16px; }
   main { padding: 12px; }
   .addform { grid-template-columns: 1fr; }

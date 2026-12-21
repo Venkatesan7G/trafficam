@@ -32,6 +32,8 @@ On Linux, [build it from source](#build-from-source).
 
 - **Overview:** whether anything needs your attention, and how far trafficam is
   in learning your network.
+- **Model:** what the model is doing now, when it last trained and which
+  programs and destinations it knows.
 - **Alerts:** what happened and why it stood out. **OK** clears an alert.
   **Don't show again** ignores that program and destination.
 - **Lists:** places you always want to hear about, and rules to ignore.

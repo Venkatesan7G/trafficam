@@ -45,7 +45,13 @@ trafficam check    # the same self-check, in the terminal; exit code 1 if someth
 
 - **Overview:** whether anything needs your attention, where trafficam is on its
   30-day learning ramp, how many programs and destinations it has learned, and how
-  many alerts it raised this week.
+  many alerts it raised this week. The doodle shows what trafficam is doing:
+  listening, learning (training now), watching, an alert to look at, or asleep
+  when the service can't be reached.
+- **Model:** how many records it has collected, when it last trained and what came
+  of it, and the programs and destinations it knows. The first training needs
+  10,000 records older than a day. It trains each night after 3 AM, or half an
+  hour after the service starts if the computer was off then.
 - **Alerts:** each alert with its reasons. **OK** means "I know about this".
   **Don't show again** puts exactly that program and destination on your ignore
   list. If a program keeps doing the same thing, you get one alert with a
@@ -57,9 +63,12 @@ trafficam check    # the same self-check, in the terminal; exit code 1 if someth
 
 ![Alerts](images/window-alerts.png)
 
+![Model](images/window-model.png)
+
 On Windows, `trafficam ui` opens a window of its own using Microsoft Edge, or
 your default browser if Edge is missing. On Linux it opens in your browser. The
-window follows your light or dark setting.
+window follows your light or dark setting until you use the switch at the
+bottom of the sidebar.
 
 The window is served by `trafficam agent` on `127.0.0.1` only, on a random
 port. Getting in needs a one-time link, which is used up on first use, so a

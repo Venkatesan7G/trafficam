@@ -39,12 +39,16 @@ type Scorer struct {
 	cfg Config
 	log *slog.Logger
 
-	mu      sync.Mutex // guards tr, m, scr, firstData
+	mu      sync.Mutex // guards everything below
 	tr      *Tracker
 	m       *model.Model
 	scr     model.Scratch
 	first   time.Time
 	lastRun time.Time
+
+	hours      map[int64]int // records per hour (Unix hour), last 30 days
+	training   time.Time     // when the running training started; zero = none
+	lastResult *Run
 }
 
 var _ score.Scorer = (*Scorer)(nil)
@@ -66,7 +70,7 @@ func New(cfg Config) (*Scorer, error) {
 	if cfg.RunHour == 0 {
 		cfg.RunHour = 3
 	}
-	s := &Scorer{cfg: cfg, log: cfg.Log, tr: NewTracker()}
+	s := &Scorer{cfg: cfg, log: cfg.Log, tr: NewTracker(), hours: map[int64]int{}}
 	if cfg.ModelPath != "" {
 		if m, err := model.Load(cfg.ModelPath, cfg.Prior); err == nil {
 			s.m = m
@@ -82,6 +86,7 @@ func New(cfg Config) (*Scorer, error) {
 			mins := make([]event.Minute, len(rows))
 			for i := range rows {
 				mins[i] = rows[i].Minute
+				s.count(mins[i].Start)
 			}
 			s.tr.Observe(mins)
 			s.first = mins[0].Start
@@ -119,6 +124,9 @@ func (s *Scorer) Score(_ context.Context, batch []event.Minute) ([]score.Verdict
 	if s.first.IsZero() && len(batch) > 0 {
 		s.first = batch[0].Start
 	}
+	for i := range batch {
+		s.count(batch[i].Start)
+	}
 	flows := s.tr.Observe(batch)
 	out := make([]score.Verdict, len(batch))
 	phase := s.phase(s.cfg.Now())
@@ -143,8 +151,20 @@ func (s *Scorer) Score(_ context.Context, batch []event.Minute) ([]score.Verdict
 // TrainNow runs one nightly job: read the 30-day history, train a candidate,
 // gate it on the held-out day and swap it in only if it passes. It is safe to
 // call while Score is running; scoring continues on the old model throughout.
-func (s *Scorer) TrainNow(ctx context.Context) (model.NightlyReport, error) {
-	var rep model.NightlyReport
+func (s *Scorer) TrainNow(ctx context.Context) (rep model.NightlyReport, err error) {
+	began := time.Now()
+	s.mu.Lock()
+	s.training = s.cfg.Now()
+	s.mu.Unlock()
+	defer func() {
+		run := &Run{At: s.cfg.Now(), Seconds: time.Since(began).Seconds(), Accepted: rep.Accepted, TooFew: rep.TooFew, Reason: rep.Reason}
+		if !rep.Accepted && rep.Reason == "" { // it failed or panicked before a decision
+			run.Reason = "the training stopped early; the service log has details"
+		}
+		s.mu.Lock()
+		s.training, s.lastResult = time.Time{}, run
+		s.mu.Unlock()
+	}()
 	if s.cfg.History == nil {
 		return rep, fmt.Errorf("modelscore: no history source")
 	}
@@ -189,22 +209,41 @@ func (s *Scorer) TrainNow(ctx context.Context) (model.NightlyReport, error) {
 	return rep, nil
 }
 
-// Loop runs TrainNow once a night (at RunHour, local time) when Idle allows,
-// until ctx ends. Failures are logged; the watcher is never affected.
+// catchUpAfter is how long the service runs before it makes up for a missed
+// night, so that training does not compete with the computer starting up.
+const catchUpAfter = 30 * time.Minute
+
+// due reports whether to train now: at RunHour each night, or, when the
+// computer was off at that hour, once it has been running for a while.
+func (s *Scorer) due(now, started time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if now.Sub(s.lastRun) <= 20*time.Hour {
+		return false
+	}
+	if now.Hour() == s.cfg.RunHour {
+		return true
+	}
+	last := s.lastRun
+	if s.m.St.TrainedAt.After(last) {
+		last = s.m.St.TrainedAt
+	}
+	return now.Sub(started) >= catchUpAfter && now.Sub(last) > 24*time.Hour
+}
+
+// Loop runs TrainNow once a night (at RunHour, local time), or later if that
+// night was missed, when Idle allows, until ctx ends. Failures are logged; the watcher is never affected.
 func (s *Scorer) Loop(ctx context.Context) {
 	t := time.NewTicker(10 * time.Minute)
 	defer t.Stop()
+	started := s.cfg.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 		}
-		now := s.cfg.Now()
-		s.mu.Lock()
-		due := now.Hour() == s.cfg.RunHour && now.Sub(s.lastRun) > 20*time.Hour
-		s.mu.Unlock()
-		if !due || (s.cfg.Idle != nil && !s.cfg.Idle()) {
+		if !s.due(s.cfg.Now(), started) || (s.cfg.Idle != nil && !s.cfg.Idle()) {
 			continue
 		}
 		func() {

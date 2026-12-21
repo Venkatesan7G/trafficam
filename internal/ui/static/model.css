@@ -1,0 +1,61 @@
+/* The doodle and the Model page. Colours come from style.css. */
+.hero { display: flex; align-items: center; gap: 20px; }
+.hero .text { flex: 1; }
+.hero b { font-size: 16px; }
+.doodle { flex: none; width: 168px; height: 112px; }
+.doodle svg { display: block; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--text); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.doodle .paper { fill: var(--bg); }
+.doodle .tint { fill: var(--pick); }
+.doodle .ink { fill: var(--text); stroke: none; }
+.doodle .packet { fill: var(--accent); stroke: none; }
+.doodle .soft { stroke: var(--edge); stroke-width: 2; }
+.doodle .shine { fill: var(--bg); stroke: none; }
+.doodle .shout { stroke: var(--bad); stroke-width: 5; }
+.doodle svg * { transform-box: fill-box; transform-origin: center; }
+
+/* Which props belong to which mood */
+.doodle .for-listening, .doodle .for-learning, .doodle .for-watching, .doodle .for-alert, .doodle .for-asleep { display: none; }
+.doodle[data-mood="listening"] .for-listening, .doodle[data-mood="learning"] .for-learning, .doodle[data-mood="watching"] .for-watching,
+.doodle[data-mood="alert"] .for-alert, .doodle[data-mood="asleep"] .for-asleep { display: inline; }
+.doodle[data-mood="asleep"] .eye { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .doodle .body { animation: d-breathe 3.6s ease-in-out infinite; transform-origin: 50% 100%; }
+  .doodle .eye { animation: d-blink 5.2s infinite; }
+  .doodle[data-mood="listening"] .body { animation: d-nod 1.8s ease-in-out infinite; }
+  .doodle .for-listening .packet { animation: d-arrive 2.7s ease-in infinite; }
+  .doodle .for-listening .wave { animation: d-wave 1.8s ease-in-out infinite; }
+  .doodle[data-mood="learning"] .pupil { animation: d-read 2.4s linear infinite; }
+  .doodle .for-learning .packet { animation: d-rise 2.4s ease-in infinite; }
+  .doodle .for-learning .page { animation: d-page 4.8s ease-in-out infinite; transform-origin: 0 100%; }
+  .doodle[data-mood="watching"] .pupil { animation: d-look 5.4s ease-in-out infinite; }
+  .doodle .for-watching .packet { animation: d-pass 5.4s ease-in-out infinite; }
+  .doodle[data-mood="alert"] .body { animation: d-jump 2.6s ease-out infinite; }
+  .doodle .for-alert .shout { animation: d-jump 2.6s ease-out .08s infinite; }
+  .doodle .for-asleep .zz { animation: d-rise 3.6s ease-in-out infinite; }
+  .doodle .late1 { animation-delay: -.9s !important; }
+  .doodle .late2 { animation-delay: -1.8s !important; }
+}
+@keyframes d-breathe { 50% { transform: scale(1.015, .975); } }
+@keyframes d-nod { 50% { transform: rotate(3deg) translateY(1px); } }
+@keyframes d-blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(.08); } }
+@keyframes d-arrive { from { transform: translateX(-24px); opacity: 0; } 25% { opacity: 1; } 85% { opacity: 1; } to { transform: none; opacity: 0; } }
+@keyframes d-wave { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@keyframes d-read { 0% { transform: translate(-6px, 6px); } 80% { transform: translate(6px, 6px); } 100% { transform: translate(-6px, 6px); } }
+@keyframes d-rise { from { transform: translateY(10px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(-16px); opacity: 0; } }
+@keyframes d-page { 0%, 70% { transform: none; } 85% { transform: scaleX(.1); } 100% { transform: none; } }
+@keyframes d-look { 0%, 100% { transform: translateX(-7px); } 45%, 55% { transform: translateX(7px); } }
+@keyframes d-pass { 0%, 100% { transform: translateX(-52px); } 45%, 55% { transform: translateX(52px); } }
+@keyframes d-jump { 0%, 30%, 100% { transform: none; } 8% { transform: translateY(-7px); } 16% { transform: none; } 22% { transform: translateY(-3px); } }
+
+.nap { margin: 48px auto; }
+.meter { height: 5px; margin: 12px 0 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.meter span { display: block; height: 100%; width: 0; background: var(--accent); }
+.hero .small { font-size: 12px; }
+#model-facts .num { text-align: right; overflow-wrap: anywhere; }
+#model-learned li { display: block; padding: 0; min-height: 0; }
+#model-learned summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 16px; cursor: pointer; overflow-wrap: anywhere; }
+#model-learned summary .num { flex: none; }
+#model-learned .facts { padding: 0 16px 12px; }
+
+@media (max-width: 599px) { .hero { flex-direction: column; align-items: stretch; gap: 8px; } .doodle { margin: 0 auto; } }
