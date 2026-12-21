@@ -20,10 +20,16 @@ license: GPL-3.0-or-later
 # The binary links glibc dynamically (SQLCipher is C code, built with cgo).
 depends:
   - libc6
+  - passwd # groupadd and usermod
+recommends:
+  - xdg-utils # opens the window
 overrides:
   rpm:
     depends:
       - glibc
+      - shadow-utils
+    recommends:
+      - xdg-utils
 
 contents:
   - src: ./dist/trafficam
@@ -34,6 +40,16 @@ contents:
     file_info: { mode: 0755 }
   - src: ./packaging/linux/trafficam.service
     dst: /usr/lib/systemd/system/trafficam.service
+    file_info: { mode: 0644 }
+  # The menu entry, its icon, and the agent that shows notifications.
+  - src: ./packaging/linux/trafficam.desktop
+    dst: /usr/share/applications/trafficam.desktop
+    file_info: { mode: 0644 }
+  - src: ./packaging/linux/trafficam-agent.desktop
+    dst: /etc/xdg/autostart/trafficam-agent.desktop
+    file_info: { mode: 0644 }
+  - src: ./internal/ui/static/icon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/trafficam.svg
     file_info: { mode: 0644 }
   # Your lists. "config|noreplace" means an upgrade never overwrites your edits.
   - src: ./packaging/lists/watch.txt

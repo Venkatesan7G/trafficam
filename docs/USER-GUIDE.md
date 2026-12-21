@@ -5,14 +5,13 @@ shows a notification when one starts talking somewhere new. It only watches: it
 never blocks or deletes anything, and sends nothing off your PC. It is not an
 antivirus.
 
-To install it on Windows, see the [README](../README.md#download). On Linux,
-build it, then:
+To install it, see the [README](../README.md#download). If you built it from
+source on Linux instead of using a package:
 
 ```sh
-sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER   # then log out and back in
+sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER
 sudo ./trafficam live
 ./trafficam agent -autostart on
-./trafficam agent &
 ./trafficam ui
 ```
 
@@ -94,8 +93,8 @@ no other computer can reach it. The operating system checks who is
 connecting before anything is read:
 
 - **Linux:** root, or members of the `trafficam` group. Add yourself once:
-  `sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER`, then log
-  out and back in.
+  `sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER`. The .deb
+  and .rpm packages do this for the person who installs them.
 - **Windows:** SYSTEM, Administrators and the signed-in user.
 
 The agent never floods you. It shows at most 3 notifications a minute and

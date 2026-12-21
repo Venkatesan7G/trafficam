@@ -1,9 +1,9 @@
 # systemd unit for trafficam on Linux. Installed by the .deb and .rpm
 # packages to /usr/lib/systemd/system/trafficam.service.
 #
-# It is installed but NOT started. To start it now and at every boot:
-#   sudo systemctl enable --now trafficam
-# Follow its log (alerts are printed there for now):
+# The packages start it, now and at every boot. To stop that:
+#   sudo systemctl disable --now trafficam
+# Follow its log (alerts are printed there too):
 #   journalctl -u trafficam -f
 [Unit]
 Description=trafficam network watcher (passive, never blocks traffic)
@@ -23,7 +23,15 @@ RestartSec=5
 # Loading eBPF programs and reading every process's /proc entry needs root.
 # Everything below takes away what trafficam does not need.
 User=root
-# /var/lib/trafficam, created with mode 0700 and owned by root.
+# Members of this group can open the trafficam window. The packages create it
+# and add the user who installs trafficam.
+Group=trafficam
+# /run/trafficam, for the socket the window and the notifications connect to.
+RuntimeDirectory=trafficam
+RuntimeDirectoryMode=0755
+# The window can change the watch and ignore lists.
+ReadWritePaths=/etc/trafficam
+# /var/lib/trafficam, created with mode 0700, so only root gets in.
 StateDirectory=trafficam
 StateDirectoryMode=0700
 UMask=0077
