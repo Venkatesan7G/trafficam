@@ -59,6 +59,8 @@ func main() {
 	if len(os.Args) < 2 {
 		if runningAsService() { // started by the Windows Service Control Manager
 			os.Args = append(os.Args, "service", "run")
+		} else if windowed != "" { // trafficamw.exe opened by double-click
+			os.Args = append(os.Args, "ui")
 		} else {
 			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|lists|agent|status|ui|check|version [flags]")
 			os.Exit(2)
@@ -72,16 +74,14 @@ func main() {
 	if cmd == "service" {
 		// "trafficam service <action> [flags]": the action comes before the flags.
 		if err := serviceCommand(args); err != nil {
-			fmt.Fprintln(os.Stderr, "error:", err)
-			os.Exit(1)
+			fail(err)
 		}
 		return
 	}
 	if sub, ok := map[string]func([]string) error{"lists": listsCommand, "agent": agentCommand, "status": statusCommand,
 		"ui": uiCommand, "check": checkCommand}[cmd]; ok {
 		if err := sub(args); err != nil {
-			fmt.Fprintln(os.Stderr, "error:", err)
-			os.Exit(1)
+			fail(err)
 		}
 		return
 	}
@@ -121,9 +121,19 @@ func main() {
 		err = fmt.Errorf("unknown command %q", cmd)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
-		os.Exit(1)
+		fail(err)
 	}
+}
+
+// fail reports err and exits. trafficamw.exe has no terminal, so it uses a
+// message box.
+func fail(err error) {
+	if windowed != "" {
+		showError(err.Error())
+	} else {
+		fmt.Fprintln(os.Stderr, "error:", err)
+	}
+	os.Exit(1)
 }
 
 // runLive runs the pipeline on this PC's real traffic until ctx is

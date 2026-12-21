@@ -39,7 +39,7 @@ func TestToastIsSafeWithHostileText(t *testing.T) {
 	if strings.Contains(x, "\n") || strings.Contains(x, "<x>") {
 		t.Fatalf("XML not escaped: %s", x)
 	}
-	s := toastScript(n)
+	s := toastScript(n, trafficamAUMID)
 	// The only lines starting with '@ is the real terminator.
 	if c := strings.Count(s, "\n'@"); c != 1 {
 		t.Fatalf("here-string terminator appears %d times", c)

@@ -8,10 +8,9 @@ trafficam is **not** an antivirus and it **never blocks anything**. It only
 watches and notifies, so you get peace of mind that a bad call from a program
 on your machine will be noticed.
 
-> **Status: early development.** The shared core works end to end on synthetic
-> and recorded traffic, including the learning model. Real capture works on
-> Windows (`trafficam live`, or as a service); Linux capture and desktop
-> notifications are not on `main` yet. See
+> **Status: early development.** On Windows there is an installer that sets up
+> the watcher, desktop notifications and a Start menu entry. The installed app
+> has not been tried on a real Windows PC yet. See
 > [What works today](#what-works-today) before you try it.
 
 ## Principles
@@ -43,17 +42,33 @@ on your machine will be noticed.
 | Synthetic traffic generator and the `demo` command | Working |
 | Anomaly model (learns each program's habits), nightly self-training, wired into the service | Working, tested on synthetic data only |
 | Optional pretrained prior (head C) | Loader and trainer work; no real weights shipped yet |
-| **Real capture on Linux (eBPF)** | **Not started** |
+| **Real capture on Linux (eBPF)** | Works: `sudo trafficam live`; see [docs/LINUX.md](docs/LINUX.md) |
 | **Real capture on Windows (ETW)** | Works: `trafficam live` and `trafficam service install`; see [docs/WINDOWS.md](docs/WINDOWS.md) |
 | Desktop notifications | Working on Linux (tested); Windows toast built, needs a check on a real desktop. See below |
 | Learning ramp shown to the user, alert view, self-check | Working: `trafficam ui` and `trafficam check` |
-
-Today you can run the whole pipeline on synthetic or recorded traffic and see
-the rules and the model raise alerts. It will not yet watch your real network.
+| Windows installer | Installs, upgrades and uninstalls under Wine; not yet tried on a real Windows PC |
 
 ## Installation
 
-There are no prebuilt releases yet; build from source.
+### Windows 10 and 11
+
+There are no published releases yet. Once you have a
+`trafficam-<version>-windows-amd64-setup.exe` (see [Build it](#build-it)):
+
+1. Run it. It asks for administrator rights, because the watcher runs as a
+   Windows service. The installer is not signed yet, so Windows may show
+   "Windows protected your PC": click **More info**, then **Run anyway**.
+2. Leave **Open trafficam** ticked on the last page.
+
+trafficam now runs in the background, starts with the PC, and shows a
+notification when something needs your attention. Open it from the Start menu
+at any time. For the first two days it mostly learns, so a quiet trafficam is
+normal.
+
+To remove it, use **Settings > Apps**. It asks whether to delete what it has
+learned as well.
+
+### Build it
 
 **You need:**
 
@@ -70,13 +85,16 @@ go build -o trafficam ./cmd/trafficam
 go test ./...
 ```
 
-On Windows the binary is `trafficam.exe`. CI builds and tests it on Windows,
-including a real ETW capture check; [docs/WINDOWS.md](docs/WINDOWS.md) has the steps to try it on your PC.
+On Windows the binary is `trafficam.exe`. `packaging/windows/build.sh VERSION`
+builds the Windows programs and the installer, on Windows or on Linux; see
+[docs/RELEASING.md](docs/RELEASING.md). [docs/WINDOWS.md](docs/WINDOWS.md) has
+the steps to try it from a terminal.
 
 ## Usage
 
-Everything is one binary, `trafficam`. Until real capture exists, it works from
-synthetic or recorded traffic.
+Everything is one binary, `trafficam`. The commands below work from synthetic or
+recorded traffic, so you can try it without watching your network. To watch
+real traffic, install it, or run `trafficam live` as administrator or root.
 
 | Command | What it does |
 |---|---|
@@ -304,7 +322,7 @@ Supported platforms are planned as Windows 10/11 and the latest Linux kernel.
 
 ## Known limits
 
-- It does not watch real traffic yet.
+- The installed Windows app has not been tried on a real PC yet.
 - The portable key sealing protects against copied files, not against malware
   already running as you.
 - Detection quality is unmeasured on real networks, and no real prior weights ship yet.

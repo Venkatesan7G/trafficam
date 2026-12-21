@@ -25,8 +25,8 @@ earlier ones merged in.
    Re-enable GitHub-created actions, then re-run CI on #12/#17/#21. The last real failure
    (Windows pipe name in tests) is fixed in 3aa3c1b.
 3. If another PR also bumps the DB schema to v4, renumber the migrations on merge.
-4. Installers (item 15) should: create the `trafficam` group and add the user (Linux), run
-   `trafficam agent -autostart on` as the user, run `trafficam check -json` at the end.
+4. The Linux packages should create the `trafficam` group, add the user, and run
+   `trafficam agent -autostart on` as the user. The Windows installer sets all of this up.
 5. Optional: tray icon; Windows toast buttons (needs a registered app identity).
 
 ## How to continue locally

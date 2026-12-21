@@ -1,0 +1,15 @@
+//go:build !windows
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+)
+
+func showError(msg string) { fmt.Fprintln(os.Stderr, "error:", msg) }
+
+func startAgent() error { return errors.New("start it with: trafficam agent") }
+
+func onlyAgent() bool { return true }

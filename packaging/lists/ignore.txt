@@ -1,8 +1,7 @@
 # trafficam ignore list.
 # Any connection that matches a line here never raises an alert.
-# One rule per line; '#' starts a comment. Restart trafficam after editing:
-#   Linux:   sudo systemctl restart trafficam
-#   Windows: restart the "trafficam network watcher" service (services.msc)
+# One rule per line; '#' starts a comment.
+# Changes are picked up automatically within a few seconds.
 #
 # Examples:
 #   evil.example.com            this domain and all its subdomains
