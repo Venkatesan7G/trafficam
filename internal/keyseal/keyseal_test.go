@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestKeyStableAndMachineBound(t *testing.T) {
@@ -174,5 +175,27 @@ func TestAtomicWriteLeavesNoTemp(t *testing.T) {
 	ents, _ := os.ReadDir(dir)
 	if len(ents) != 1 {
 		t.Fatalf("leftover files: %v", ents)
+	}
+}
+
+// A better method that looks available but does not work must not cause the
+// key file to be rewritten on every start: a running watcher would take the
+// changed file for tampering.
+func TestBrokenBetterSealerLeavesKeyFileAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.key")
+	soft := &fake{name: "soft", machine: 7}
+	p := &Sealed{Path: path, Sealers: []Sealer{liar{}, soft}}
+	if _, err := p.Key(); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, past, past); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Key(); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(path); time.Since(st.ModTime()) < time.Minute {
+		t.Fatal("key file was rewritten although its method did not change")
 	}
 }

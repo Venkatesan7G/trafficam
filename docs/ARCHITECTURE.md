@@ -17,7 +17,7 @@
 | `internal/score` | **`Scorer` interface** the model implements, plus `Notifier` and a no-op scorer. |
 | `internal/store` | Encrypted SQLite (SQLCipher), WAL, 32-byte raw key. |
 | `internal/keyseal` | `Provider` interface for the DB key, sealed to the machine. Portable baseline included. |
-| `internal/enrich` | Offline CIDR -> ASN/country table; fills `Minute.ASN`/`Country`. |
+| `internal/enrich` | Offline CIDR -> ASN/country/owner table (binary search, ~15 ns a lookup); fills `Minute.ASN`/`Country`. |
 | `internal/blocklist` | Plain-text domain/IP/CIDR lists (known-bad snapshot, watch list, ignore list). `Reloading` re-reads a list when its file changes. |
 | `internal/alerts` | Stores every alert (DB table `alerts`) and wakes anyone waiting for new ones. It is the service's `score.Notifier`. |
 | `internal/localapi` | Local API for the desktop agent: HTTP over a Unix socket (SO_PEERCRED check) or a named pipe (ACL). No TCP port. |
@@ -74,9 +74,12 @@ as a `service.Task` (see the comment in `cmd/trafficam/main.go`).
 - The database key is sealed with the TPM where there is one (Windows: TPM plus
   DPAPI, else DPAPI; Linux: TPM2, else the machine id). No method stops malware
   already running as administrator/root. Details: [KEYS.md](KEYS.md).
-- Tamper handling: the store reports `ErrCannotOpen`; the loud-alert and
-  self-destruct policy is not implemented yet.
-- No offline ASN/country data file is shipped; `-asn` takes a CSV someone builds from a public snapshot.
+- Tamper response (`internal/tamper`): loud alert, then the key and history are
+  destroyed and a fresh database starts. It cannot stop an attacker with admin
+  rights. Details: [TAMPER.md](TAMPER.md).
+- Updates come as signed offline knowledge packs (blocklist, head C, trusted OS
+  list, ASN table); no signing key exists yet. Details: [PACKS.md](PACKS.md).
+- The ASN/country table is built from IPtoASN by `cmd/asnbuild` (docs/ASN.md); it is not committed to git and will reach users inside a knowledge pack.
 - The store allows one connection, so a long history read for training briefly delays inserts.
 - Real notifications (desktop toasts) are per-OS; only a log notifier exists.
 - `Program.Service` (schema v3) holds the Windows service / systemd unit; `Key()` appends it so services sharing svchost.exe get separate baselines.

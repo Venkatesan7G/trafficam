@@ -13,13 +13,9 @@ import (
 	"github.com/Venkatesan7G/trafficam/internal/ramp"
 	"github.com/Venkatesan7G/trafficam/internal/service"
 	"github.com/Venkatesan7G/trafficam/internal/store"
+	"github.com/Venkatesan7G/trafficam/internal/tamper"
 	"github.com/Venkatesan7G/trafficam/internal/userlists"
 )
-
-// tamperFile is written by the tamper response when the key or database has
-// been interfered with, and deleted when the user acknowledges it. While it
-// exists the desktop agent keeps showing a loud alert.
-const tamperFile = "TAMPER-ALERT.txt"
 
 // bridge connects the service to the desktop: alerts are stored and handed
 // to the agent in the user's session through the local API.
@@ -62,7 +58,8 @@ func newBridge(st *store.Store, dir, collectorName string, lf listFiles, oneShot
 				s.LastFlow = time.Unix(0, n).UTC()
 			}
 		}
-		if t, err := readSmall(filepath.Join(dir, tamperFile), 4096); err == nil {
+		// While the tamper report exists, the desktop agent keeps showing it.
+		if t, err := readSmall(filepath.Join(dir, tamper.AlertFile), 4096); err == nil {
 			s.Tamper = t
 		}
 		return s

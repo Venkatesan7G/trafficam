@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -57,6 +58,24 @@ func serviceDataDir() string {
 	return filepath.Join(pd, "trafficam")
 }
 
+// insideService is set once Windows has started us as the service.
+var insideService bool
+
+// checkOwner refuses to open the service's data folder from any other program.
+// Its key is sealed to the service's own Windows account (LocalSystem), so
+// another account can't unseal it, and the watcher would take that for
+// tampering and destroy the history.
+func checkOwner(dir string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if strings.EqualFold(abs, serviceDataDir()) && !insideService {
+		return fmt.Errorf("%s belongs to the trafficam service, and only the service can open its database; use -data with another folder", abs)
+	}
+	return nil
+}
+
 func serviceCommand(args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("usage: trafficam service install|uninstall|start|stop")
@@ -65,10 +84,7 @@ func serviceCommand(args []string) error {
 	fs := flag.NewFlagSet("service "+action, flag.ExitOnError)
 	data := fs.String("data", serviceDataDir(), "folder for the encrypted database and key")
 	var lf listFiles
-	fs.StringVar(&lf.blocklist, "blocklist", "", "known-bad snapshot file (opt-in)")
-	fs.StringVar(&lf.watch, "watch", "", "your alert-anyway list")
-	fs.StringVar(&lf.ignore, "ignore", "", "your ignore list")
-	fs.StringVar(&lf.asn, "asn", "", "offline ASN/country table (CSV)")
+	lf.register(fs)
 	fs.Parse(rest)
 
 	switch action {
@@ -102,12 +118,16 @@ func installService(data string, lf listFiles) error {
 	defer m.Disconnect()
 	// The SCM starts: trafficam.exe service run -data ... [-blocklist ...]
 	args := []string{"service", "run", "-data", data}
-	for flagName, v := range map[string]string{"blocklist": lf.blocklist, "watch": lf.watch, "ignore": lf.ignore, "asn": lf.asn} {
-		if v != "" {
-			abs, _ := filepath.Abs(v)
-			args = append(args, "-"+flagName, abs)
+	for flagName, v := range map[string]string{"blocklist": lf.blocklist, "watch": lf.watch, "ignore": lf.ignore, "asn": lf.asn, "prior": lf.prior} {
+		if v == "" {
+			continue
 		}
+		if v != "pack" { // "pack" is not a file: it means the installed knowledge pack
+			v, _ = filepath.Abs(v)
+		}
+		args = append(args, "-"+flagName, v)
 	}
+	args = append(args, "-on-tamper", lf.onTamper, fmt.Sprintf("-trust-os=%t", lf.trustOS))
 	s, err := m.OpenService(serviceName)
 	if err == nil {
 		// Already installed (an upgrade): point it at this program and flags.
@@ -248,6 +268,7 @@ type winService struct {
 // Execute is called by Windows. It starts the pipeline, then waits for
 // stop/shutdown requests from the SCM.
 func (w *winService) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
+	insideService = true
 	status <- svc.Status{State: svc.StartPending}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

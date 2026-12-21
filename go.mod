@@ -13,4 +13,6 @@ require (
 
 require github.com/google/go-tpm v0.9.8
 
+require golang.org/x/crypto v0.41.0
+
 tool github.com/cilium/ebpf/cmd/bpf2go

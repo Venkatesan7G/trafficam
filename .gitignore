@@ -6,5 +6,5 @@
 capture*.jsonl*
 /dist/
 /out/
-
 /cmd/trafficam/*.syso
+__pycache__/

@@ -111,6 +111,7 @@ func Summary(n int) Note {
 // Tamper is the notification for a tamper report.
 func Tamper(text string) Note {
 	head, rest, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	head = strings.TrimPrefix(head, "TRAFFICAM TAMPER ALERT: ") // the title says it already
 	return Note{Title: "trafficam: possible tampering - " + Clean(head, 100),
 		Body:    Clean(rest, 300) + "\nRead TAMPER-ALERT.txt in the trafficam data folder.",
 		Urgency: Critical}

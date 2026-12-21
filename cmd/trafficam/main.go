@@ -15,6 +15,8 @@
 //	trafficam status                                 ask the running watcher how it is doing
 //	trafficam ui                                     open the trafficam window in your browser
 //	trafficam check [-json]                          install-time self-check (exit code 1 on a problem)
+//	trafficam export|eval|attacks|tune ...          measure alerts on recorded traffic (docs/VALIDATION.md)
+//	trafficam tamper status|ack [-data DIR]   show or dismiss a tamper alert (docs/TAMPER.md)
 //
 // Optional offline lists, all off unless a file is given (see docs/ARCHITECTURE.md):
 //
@@ -24,12 +26,21 @@
 //
 // The watch and ignore lists are re-read automatically when they change.
 //
-//	-asn FILE         offline CIDR -> ASN,country table
+//	-asn FILE         offline CIDR -> ASN,country table (default: asn.csv.gz or
+//	                  asn.csv in the data folder, if there is one)
 //	-api ADDR         local socket/pipe for the desktop agent (live: on by default; demo/replay: off)
+//
+// "-blocklist pack" and "-prior pack" take the file from the installed,
+// signed knowledge pack (docs/PACKS.md); the ASN table and the trusted OS
+// list are used from the pack automatically when it has them.
+//
+//	trafficam pack install FILE [-data DIR]   verify and install a knowledge pack
+//	trafficam pack status [-data DIR]         show the installed pack
 package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -48,10 +59,13 @@ import (
 	"github.com/Venkatesan7G/trafficam/internal/keyseal"
 	"github.com/Venkatesan7G/trafficam/internal/model"
 	"github.com/Venkatesan7G/trafficam/internal/modelscore"
+	"github.com/Venkatesan7G/trafficam/internal/pack"
 	"github.com/Venkatesan7G/trafficam/internal/replay"
 	"github.com/Venkatesan7G/trafficam/internal/rules"
 	"github.com/Venkatesan7G/trafficam/internal/service"
 	"github.com/Venkatesan7G/trafficam/internal/store"
+	"github.com/Venkatesan7G/trafficam/internal/tamper"
+	"github.com/Venkatesan7G/trafficam/internal/trustos"
 	"github.com/Venkatesan7G/trafficam/internal/userlists"
 )
 
@@ -62,7 +76,7 @@ func main() {
 		} else if windowed != "" { // trafficamw.exe opened by double-click
 			os.Args = append(os.Args, "ui")
 		} else {
-			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|lists|agent|status|ui|check|version [flags]")
+			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|lists|agent|status|ui|check|tamper|pack|export|eval|attacks|tune|version [flags]")
 			os.Exit(2)
 		}
 	}
@@ -78,8 +92,14 @@ func main() {
 		}
 		return
 	}
+	if f, ok := labCommands[cmd]; ok { // export, eval, ... (cmd/trafficam/lab.go)
+		if err := f(args); err != nil {
+			fail(err)
+		}
+		return
+	}
 	if sub, ok := map[string]func([]string) error{"lists": listsCommand, "agent": agentCommand, "status": statusCommand,
-		"ui": uiCommand, "check": checkCommand}[cmd]; ok {
+		"ui": uiCommand, "check": checkCommand, "tamper": tamperCommand, "pack": packCommand}[cmd]; ok {
 		if err := sub(args); err != nil {
 			fail(err)
 		}
@@ -90,11 +110,7 @@ func main() {
 	n := fs.Int("n", 600, "demo/record: number of synthetic flows")
 	out := fs.String("out", "capture.jsonl", "record: output file (.gz to compress)")
 	var lf listFiles
-	fs.StringVar(&lf.blocklist, "blocklist", "", "known-bad snapshot file (opt-in)")
-	fs.StringVar(&lf.watch, "watch", "", "your alert-anyway list")
-	fs.StringVar(&lf.ignore, "ignore", "", "your ignore list")
-	fs.StringVar(&lf.asn, "asn", "", "offline ASN/country table (CSV)")
-	fs.StringVar(&lf.prior, "prior", "", "head C prior-risk weights (TCW1 file); empty = head C off")
+	lf.register(fs)
 	fs.StringVar(&lf.api, "api", "", "local API socket/pipe for the desktop agent (default for live: the system one; demo/replay: off)")
 	fs.Parse(args)
 
@@ -171,23 +187,97 @@ func doRecord(ctx context.Context, path string, n int) error {
 	return err
 }
 
-func openStore(dir string) (*store.Store, error) {
-	// The key is sealed with the strongest method this PC offers (TPM, then
-	// DPAPI on Windows or the machine id on Linux); see docs/KEYS.md.
-	kp := keyseal.Default(filepath.Join(dir, "db.key"))
-	kp.Logf = func(format string, args ...any) { slog.Info(fmt.Sprintf(format, args...)) }
-	key, err := kp.Key()
+// guardFor sets up the tamper response for a data folder. The key is sealed
+// with the strongest method this PC offers (TPM, then DPAPI on Windows or the
+// machine id on Linux); see docs/KEYS.md and docs/TAMPER.md.
+func guardFor(dir string, lf listFiles) (*tamper.Guard, error) {
+	if err := checkOwner(dir); err != nil {
+		return nil, err
+	}
+	policy, err := tamper.ParsePolicy(lf.onTamper)
 	if err != nil {
 		return nil, err
 	}
-	if m, err := kp.Method(); err == nil {
-		slog.Info("database key protected", "method", m)
+	kp := keyseal.Default(filepath.Join(dir, "db.key"))
+	kp.Logf = func(format string, args ...any) { slog.Info(fmt.Sprintf(format, args...)) }
+	return &tamper.Guard{
+		Dir: dir, Key: kp, DBPath: filepath.Join(dir, "trafficam.db"),
+		Learned: []string{filepath.Join(dir, "model.tcw")}, Policy: policy,
+	}, nil
+}
+
+// openStoreReadOnly is for commands that only look (dump): tampering is
+// reported, but nothing is destroyed; the watcher itself handles it.
+func openStoreReadOnly(dir string) (*store.Store, error) {
+	g, err := guardFor(dir, listFiles{})
+	if err != nil {
+		return nil, err
 	}
-	return store.Open(filepath.Join(dir, "trafficam.db"), key)
+	g.RaisePending()
+	key, err := g.Check()
+	if err != nil {
+		return nil, err
+	}
+	if key == nil {
+		return nil, fmt.Errorf("no database in %s yet", dir)
+	}
+	return store.Open(g.DBPath, key)
 }
 
 // listFiles are the optional offline files named on the command line.
-type listFiles struct{ blocklist, watch, ignore, asn, prior, api string }
+// onTamper is the -on-tamper policy (destroy or quarantine).
+// trustOS switches the trusted OS program list on (-trust-os).
+type listFiles struct {
+	blocklist, watch, ignore, asn, prior, onTamper, api string
+	trustOS                                             bool
+}
+
+// register adds the flags shared by the foreground commands and the Windows
+// service.
+func (lf *listFiles) register(fs *flag.FlagSet) {
+	fs.StringVar(&lf.blocklist, "blocklist", "", "known-bad snapshot file, or \"pack\" (opt-in)")
+	fs.StringVar(&lf.watch, "watch", "", "your alert-anyway list")
+	fs.StringVar(&lf.ignore, "ignore", "", "your ignore list")
+	fs.StringVar(&lf.asn, "asn", "", "offline ASN/country table (CSV or .csv.gz; default: asn.csv.gz or asn.csv in the data folder)")
+	fs.StringVar(&lf.onTamper, "on-tamper", "destroy", "if the key or database is tampered with: destroy, or quarantine (move aside)")
+	fs.StringVar(&lf.prior, "prior", "", "head C prior-risk weights (TCW1 file, or \"pack\"); empty = head C off")
+	fs.BoolVar(&lf.trustOS, "trust-os", true, "do not raise novelty alerts for core OS services (lists and model still apply)")
+}
+
+// fromPack resolves the "pack" value of -blocklist / -prior, and uses the
+// pack's ASN table when -asn is not given. A pack that fails verification is
+// ignored as a whole, loudly, and never used partly.
+func (lf *listFiles) fromPack(dir string, log *slog.Logger) (*pack.Installed, error) {
+	keys, err := pack.TrustedKeys()
+	if err != nil {
+		return nil, err
+	}
+	inst, err := pack.Load(dir, keys)
+	if err != nil {
+		log.Error("installed knowledge pack failed verification and is NOT used", "err", err)
+		inst = nil
+	} else if inst != nil {
+		log.Info("knowledge pack", "seq", inst.Manifest.Seq, "created", inst.Manifest.Created, "signed_by", inst.SignedBy)
+		if t, err := time.Parse("2006-01-02", inst.Manifest.Created); err == nil && time.Since(t) > 90*24*time.Hour {
+			log.Warn("knowledge pack is more than 90 days old; its known-bad list is getting stale", "created", inst.Manifest.Created)
+		}
+	}
+	for _, f := range []struct {
+		v    *string
+		kind string
+	}{{&lf.blocklist, pack.KindBlocklist}, {&lf.prior, pack.KindPrior}} {
+		if *f.v != "pack" {
+			continue
+		}
+		if *f.v = inst.Path(f.kind); *f.v == "" {
+			return nil, fmt.Errorf("-%s pack: no verified knowledge pack with a %s file is installed (see trafficam pack status)", f.kind, f.kind)
+		}
+	}
+	if lf.asn == "" {
+		lf.asn = inst.Path(pack.KindASN)
+	}
+	return inst, nil
+}
 
 func loadList(path string) (*blocklist.List, error) {
 	if path == "" {
@@ -196,13 +286,68 @@ func loadList(path string) (*blocklist.List, error) {
 	return blocklist.Load(path)
 }
 
+// findASNTable returns the ASN/country table in the data folder (where a
+// knowledge pack puts it), or "" if there is none. Without one, rows simply
+// have no ASN or country.
+func findASNTable(dir string) string {
+	for _, name := range []string{"asn.csv.gz", "asn.csv"} {
+		p := filepath.Join(dir, name)
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+			return p
+		}
+	}
+	return ""
+}
+
+// run runs the pipeline with the tamper response around it: tampering found
+// at start or while running is handled (alert, destroy, fresh start) and the
+// pipeline starts again on the new, empty database.
 func run(ctx context.Context, dir string, c collector.Collector, oneShot bool, lf listFiles) error {
+	g, err := guardFor(dir, lf)
+	if err != nil {
+		return err
+	}
+	for attempt := 0; ; attempt++ {
+		err := runOnce(ctx, g, c, oneShot, lf)
+		var d *tamper.Detected
+		if !errors.As(err, &d) || attempt >= 3 {
+			return err // attempt cap: a disk that keeps "tampering" is not worth a loop
+		}
+		g.Trip(d.What, d.Err) // the store is closed by now
+	}
+}
+
+func runOnce(ctx context.Context, g *tamper.Guard, c collector.Collector, oneShot bool, lf listFiles) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	st, err := openStore(dir)
+	dir := g.Dir
+	st, err := g.Open()
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+	if m, err := g.Key.Method(); err == nil {
+		log.Info("database key protected", "method", m)
+	}
+	watch, err := g.Watch()
+	if err != nil {
+		return err
+	}
+	ctx, stopForTamper := context.WithCancelCause(ctx)
+	defer stopForTamper(nil)
+
+	inst, err := lf.fromPack(dir, log)
+	if err != nil {
+		return err
+	}
+	var trusted *trustos.List
+	if lf.trustOS {
+		trusted = trustos.Default()
+		if p := inst.Path(pack.KindTrustedOS); p != "" {
+			if trusted, err = trustos.Load(p); err != nil {
+				return err
+			}
+		}
+	}
 
 	known, err := loadList(lf.blocklist)
 	if err != nil {
@@ -225,11 +370,15 @@ func run(ctx context.Context, dir string, c collector.Collector, oneShot bool, l
 		}
 	}
 	var enricher aggregate.Enricher
+	if lf.asn == "" {
+		lf.asn = findASNTable(dir)
+	}
 	if lf.asn != "" {
 		t, err := enrich.Load(lf.asn)
 		if err != nil {
 			return err
 		}
+		log.Info("ASN/country table loaded", "file", lf.asn, "ranges", t.Len())
 		enricher = t
 	}
 
@@ -257,12 +406,19 @@ func run(ctx context.Context, dir string, c collector.Collector, oneShot bool, l
 		return err
 	}
 	var tasks []service.Task
+	// Every 30 s: has someone changed, swapped or deleted our key or database?
+	tasks = append(tasks, service.Every("tamper-watch", 30*time.Second, 30*time.Second, func(context.Context) error {
+		if err := watch.Check(); err != nil {
+			stopForTamper(err)
+		}
+		return nil
+	}))
 	tasks = append(tasks, service.Task{Name: "nightly-training",
 		Run: func(ctx context.Context) error { learner.Loop(ctx); return nil }})
 
 	scorer, err := rules.NewScorer(rules.Config{
 		Baseline:  &baseline.Tracker{B: st},
-		Blocklist: known, WatchSource: userLists[0], IgnoreSource: userLists[1],
+		Blocklist: known, WatchSource: userLists[0], IgnoreSource: userLists[1], TrustedOS: trusted,
 	}, learner)
 	if err != nil {
 		return err
@@ -294,7 +450,11 @@ func run(ctx context.Context, dir string, c collector.Collector, oneShot bool, l
 		return err
 	}
 	br.svc.Store(svc)
-	if err := svc.Run(ctx); err != nil {
+	err = svc.Run(ctx)
+	if cause := context.Cause(ctx); errors.Is(cause, tamper.ErrTampered) {
+		return cause
+	}
+	if err != nil {
 		return err
 	}
 	fmt.Printf("done: flows=%d rows=%d dropped=%d alerts=%d panics=%d\n",
@@ -303,8 +463,80 @@ func run(ctx context.Context, dir string, c collector.Collector, oneShot bool, l
 	return nil
 }
 
+// tamperCommand: "trafficam tamper status|ack [-data DIR]".
+func tamperCommand(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: trafficam tamper status|ack [-data DIR]")
+	}
+	fs := flag.NewFlagSet("tamper", flag.ExitOnError)
+	data := fs.String("data", defaultListsDir(), "data folder")
+	fs.Parse(args[1:])
+	switch args[0] {
+	case "status":
+		if text, ok := tamper.Pending(*data); ok {
+			fmt.Print(text)
+			return nil
+		}
+		fmt.Println("no tamper alert")
+		return nil
+	case "ack":
+		if _, ok := tamper.Pending(*data); !ok {
+			fmt.Println("no tamper alert to dismiss")
+			return nil
+		}
+		if err := tamper.Ack(*data); err != nil {
+			return err
+		}
+		fmt.Println("tamper alert dismissed")
+		return nil
+	}
+	return fmt.Errorf("unknown tamper action %q (want status or ack)", args[0])
+}
+
+// packCommand: "trafficam pack install FILE | status".
+func packCommand(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: trafficam pack install FILE | status [-data DIR]")
+	}
+	fs := flag.NewFlagSet("pack", flag.ExitOnError)
+	data := fs.String("data", defaultListsDir(), "data folder")
+	fs.Parse(args[1:])
+	keys, err := pack.TrustedKeys()
+	if err != nil {
+		return err
+	}
+	switch args[0] {
+	case "install":
+		if fs.NArg() != 1 {
+			return fmt.Errorf("usage: trafficam pack install [-data DIR] FILE")
+		}
+		inst, err := pack.Install(fs.Arg(0), *data, keys)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("installed knowledge pack %d (%s), signed by %s\n", inst.Manifest.Seq, inst.Manifest.Created, inst.SignedBy)
+		fmt.Println("restart trafficam to use it")
+		return nil
+	case "status":
+		inst, err := pack.Load(*data, keys)
+		if err != nil {
+			return err
+		}
+		if inst == nil {
+			fmt.Println("no knowledge pack installed")
+			return nil
+		}
+		fmt.Printf("knowledge pack %d (%s), signed by %s, verified\n", inst.Manifest.Seq, inst.Manifest.Created, inst.SignedBy)
+		for _, f := range inst.Manifest.Files {
+			fmt.Printf("  %-20s %s\n", f.Name, f.Kind)
+		}
+		return nil
+	}
+	return fmt.Errorf("unknown pack action %q (want install or status)", args[0])
+}
+
 func dump(dir string) error {
-	st, err := openStore(dir)
+	st, err := openStoreReadOnly(dir)
 	if err != nil {
 		return err
 	}
