@@ -218,7 +218,11 @@ jobs:
         shell: pwsh
         run: |
           $setup = (Get-ChildItem out\*-setup.exe).FullName
-          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=install.log' -Wait -PassThru
+          # Not -Wait: that also waits for the desktop agent the installer starts,
+          # which keeps running on purpose.
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=install.log' -PassThru
+          $null = $p.Handle # keeps the exit code readable
+          if (-not $p.WaitForExit(120000)) { Get-Content install.log; throw "the installer did not finish within 2 minutes" }
           if ($p.ExitCode -ne 0) { Get-Content install.log; throw "install failed: $($p.ExitCode)" }
           & "$env:ProgramFiles\trafficam\trafficam.exe" version
           Start-Sleep 5
