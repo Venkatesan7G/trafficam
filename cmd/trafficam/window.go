@@ -1,9 +1,9 @@
 package main
 
-// The trafficam window (progress, alerts, lists, self-check) and the
+// The trafficam window (overview, alerts, lists, self-check) and the
 // install-time self-check.
 //
-//	trafficam ui      open the trafficam window in your browser
+//	trafficam ui      open the trafficam window
 //	trafficam check   check that trafficam is installed and working (exit code 1 on a problem)
 
 import (

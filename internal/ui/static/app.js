@@ -33,42 +33,64 @@ async function api(path, opts = {}) {
 
 // ---- tabs
 let current = "progress";
+let lastAlerts = ""; // what the alert list was last drawn from
 function show(tab) {
   current = tab;
-  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+  document.querySelectorAll(".tabs button").forEach((b) => {
+    if (b.dataset.tab === tab) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
   document.querySelectorAll(".tab").forEach((s) => (s.hidden = s.id !== "tab-" + tab));
+  $("main").scrollTop = 0;
+  lastAlerts = ""; // draw afresh, which also clears an old error
   refresh();
 }
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
 
-// ---- progress
+$("review").addEventListener("click", () => show("alerts"));
+
+// ---- overview
 function renderStatus(st) {
   $("offline").hidden = true;
+  $("overview").hidden = false;
   $("live-dot").classList.add("on");
+  $("live-text").textContent = "Watching";
+  $("summary").textContent = st.unread
+    ? `${st.unread.toLocaleString()} alert${st.unread === 1 ? "" : "s"} to review`
+    : "Nothing needs your attention";
+  $("summary-sub").textContent = st.unread
+    ? "A program did something worth a look."
+    : "trafficam will notify you when a program does something worth a look.";
+  $("review").hidden = !st.unread;
   const r = st.ramp || {};
   $("stage").textContent = r.stage || "Listening";
   const meaning = STAGES.find((s) => s[0] === r.stage);
   $("stage-meaning").textContent = meaning ? meaning[2] : "";
-  const ramp = $("ramp");
-  ramp.replaceChildren();
-  STAGES.forEach(([name, from], i) => {
-    const li = el("li", i < r.index ? "done" : i === r.index ? "now" : "");
-    li.append(el("b", "", name), document.createTextNode(i === 3 ? "day 30 on" : `days ${from}–${STAGES[i + 1][1] - 1}`));
-    ramp.append(li);
-  });
-  const pct = Math.round(r.percent || 0);
-  $("bar-fill").style.width = pct + "%";
-  $("bar").setAttribute("aria-valuenow", String(pct));
-  $("bar-text").textContent = r.next_name
-    ? `Day ${r.day} of 30 · ${pct}% learned · ${r.next_name} starts in ${r.next_in} day${r.next_in === 1 ? "" : "s"}`
-    : `Day ${r.day} · fully learned`;
+  // One bar per stage, filled by how much of that stage has passed.
+  $("ramp").replaceChildren(...STAGES.map(([name, from], i) => {
+    const li = el("li", i === r.index ? "now" : "");
+    if (i === r.index) li.setAttribute("aria-current", "step");
+    const next = STAGES[i + 1];
+    const part = i < r.index || !next ? Number(i <= r.index) : (r.day - from) / (next[1] - from);
+    const bar = el("span", "bar");
+    const fill = el("span");
+    fill.style.width = 100 * Math.min(1, Math.max(0, part)) + "%";
+    bar.append(fill);
+    li.append(bar, name);
+    return li;
+  }));
+  $("day").textContent = r.next_name
+    ? `${r.next_name} starts in ${r.next_in} day${r.next_in === 1 ? "" : "s"}`
+    : `Day ${r.day}`;
   $("s-flows").textContent = (st.flows || 0).toLocaleString();
   const u = $("unread");
   u.hidden = !st.unread;
   u.textContent = st.unread || "";
   document.title = st.unread ? `(${st.unread}) trafficam` : "trafficam";
   $("tamper").hidden = !st.tamper;
-  $("tamper-text").textContent = st.tamper ? st.tamper.split("\n")[0] : "";
+  $("tamper-text").textContent = st.tamper ? st.tamper.split("\n")[0].trim().replace(/[^.!?]$/, "$&.") : "";
+  // Never say all is well next to a tamper warning.
+  $("summary-box").hidden = Boolean(st.tamper) && !st.unread;
 }
 
 async function loadProgress() {
@@ -84,38 +106,50 @@ function when(t) {
   return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+// Alerts whose details are open, so a refresh does not close them.
+const opened = new Set();
+
 function renderAlert(a) {
-  const card = el("div", "card alert" + (a.state !== "new" ? " handled" : ""));
-  const left = el("div");
+  const card = el("article", "alert");
   const prog = a.program + (a.service ? ` (${a.service})` : "");
-  left.append(el("div", "what", a.dir === "in" ? `${prog} accepted a connection from ${a.host || a.ip}` : `${prog} contacted ${a.host || a.ip}`));
-  const ul = el("ul");
-  (a.reasons || []).forEach((r) => ul.append(el("li", "", r)));
-  left.append(ul);
-  const meta = [when(a.at)];
-  if (a.count > 1) meta[0] += ` (and ${a.count - 1} more time${a.count > 2 ? "s" : ""}, last ${when(a.last_at)})`;
-  meta.push(`${(a.proto || "").toUpperCase()} port ${a.port}`);
-  if (a.ip && a.ip !== a.host) meta.push(a.ip);
-  if (a.country) meta.push(a.country);
-  if (a.path) meta.push(a.path);
-  left.append(el("div", "meta", meta.join(" · ")));
+  const top = el("div", "top");
+  const time = el("time", "", when(a.last_at && a.count > 1 ? a.last_at : a.at));
+  top.append(el("div", "what", a.dir === "in" ? `${prog} accepted a connection from ${a.host || a.ip}` : `${prog} contacted ${a.host || a.ip}`), time);
+  card.append(top);
+  const reasons = a.reasons || [];
+  reasons.forEach((r) => card.append(el("p", "why" + (/known-bad list/.test(r) ? " bad" : ""), r.replace(/^destination /, "Destination "))));
+
+  const details = el("details");
+  details.open = opened.has(a.id);
+  details.addEventListener("toggle", () => (details.open ? opened.add(a.id) : opened.delete(a.id)));
+  const dl = el("dl");
+  const fact = (k, v) => v && dl.append(el("dt", "", k), el("dd", "", v));
+  fact("Program", a.path);
+  fact("Address", a.ip + (a.country ? ` (${a.country})` : ""));
+  fact("Port", `${a.port} ${(a.proto || "").toUpperCase()}`);
+  if (a.count > 1) fact("Seen", `${a.count.toLocaleString()} times since ${when(a.at)}`);
+  details.append(el("summary", "", "Details"), dl);
+
+  const foot = el("div", "foot");
+  foot.append(details);
   const right = el("div", "actions");
   if (a.state === "new") {
-    const ok = el("button", "primary", "OK");
-    ok.title = "I know about this";
-    ok.addEventListener("click", () => act(a.id, "ok", card));
-    right.append(ok);
     // Known-bad and watch-list alerts can't be silenced by the ignore list.
-    if (!(a.reasons || []).some((r) => /known-bad list|your watch list/.test(r))) {
+    if (!reasons.some((r) => /known-bad list|your watch list/.test(r))) {
       const mute = el("button", "", "Don't show again");
       mute.title = "Add this program and destination to the ignore list";
       mute.addEventListener("click", () => act(a.id, "mute", card));
       right.append(mute);
     }
+    const ok = el("button", "primary", "OK");
+    ok.title = "I know about this";
+    ok.addEventListener("click", () => act(a.id, "ok", card));
+    right.append(ok);
   } else {
-    right.append(el("span", "pill", a.state === "muted" ? "Muted" : "OK"));
+    right.append(el("span", "state", a.state === "muted" ? "Won't show again" : "Marked OK"));
   }
-  card.append(left, right);
+  foot.append(right);
+  card.append(foot);
   return card;
 }
 
@@ -135,8 +169,14 @@ async function act(id, action, card) {
 async function loadAlerts() {
   const all = $("show-all").checked;
   const list = await api("/api/alerts" + (all ? "?show=all" : ""));
-  list.reverse(); // newest first
-  $("alerts").replaceChildren(...list.map(renderAlert));
+  // Redraw only on a change, so a refresh never steals focus from a button.
+  const drawn = JSON.stringify(list);
+  if (drawn !== lastAlerts) {
+    lastAlerts = drawn;
+    list.reverse(); // newest first
+    $("alerts").replaceChildren(...list.map(renderAlert));
+  }
+  $("alerts").hidden = $("alerts-hint").hidden = list.length === 0;
   $("alerts-empty").hidden = list.length > 0;
 }
 $("show-all").addEventListener("change", () => loadAlerts().catch(offline));
@@ -144,7 +184,7 @@ $("show-all").addEventListener("change", () => loadAlerts().catch(offline));
 // ---- lists
 function ruleItem(r, removable) {
   const li = el("li");
-  const t = el("span", "", r.pattern === "*" ? `Every destination of ${r.program}` : r.pattern + (r.program ? `  (only ${r.program})` : ""));
+  const t = el("span", "", r.pattern === "*" ? `Every destination of ${r.program}` : r.pattern + (r.program ? ` (only ${r.program})` : ""));
   if (r.note) t.append(el("span", "note", r.note));
   li.append(t);
   if (removable) {
@@ -184,16 +224,32 @@ $("watch-form").addEventListener("submit", async (ev) => {
 });
 
 // ---- self-check
+const CHECK_ICONS = {
+  pass: ["OK", "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12.5l2.7 2.7L16 9.5"],
+  warn: ["Warning", "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"],
+  fail: ["Problem", "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M9 9l6 6M15 9l-6 6"],
+};
+function checkIcon(level) {
+  const [name, d] = CHECK_ICONS[level] || CHECK_ICONS.warn;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", name);
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", d);
+  svg.append(path);
+  return svg;
+}
 async function loadCheck() {
   const rs = await api("/api/check");
-  const icons = { pass: "✓", warn: "!", fail: "✗" };
   $("checks").replaceChildren(...rs.map((r) => {
     const li = el("li", r.level);
-    li.append(el("span", "icon", icons[r.level] || "?"));
+    li.append(checkIcon(r.level));
     const body = el("div");
-    body.append(el("b", "", r.name + ". "), document.createTextNode(r.detail));
+    body.append(el("b", "", r.name), el("p", "", r.detail));
+    if (r.fix) body.append(el("p", "fix", r.fix));
     li.append(body);
-    if (r.fix) li.append(el("div", "fix", r.fix));
     return li;
   }));
 }
@@ -203,6 +259,8 @@ $("recheck").addEventListener("click", () => loadCheck().catch(offline));
 function offline() {
   $("offline").hidden = false;
   $("live-dot").classList.remove("on");
+  $("live-text").textContent = "Not connected";
+  $("overview").hidden = true; // old numbers would look current
 }
 async function refresh() {
   try {
