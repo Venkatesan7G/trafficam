@@ -9,5 +9,6 @@ if command -v systemctl >/dev/null 2>&1; then
 fi
 if [ "$1" = "purge" ]; then
     rm -rf /var/lib/trafficam
+    groupdel trafficam 2>/dev/null || true
 fi
 exit 0

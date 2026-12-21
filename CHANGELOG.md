@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Linux: the .deb and .rpm now start trafficam, add it to the applications menu
+  and show notifications after login. Before, the window could not reach the
+  installed service.
+
 ## 0.1.0-beta.1 (2026-12-21)
 
 The first release you can download. It is a beta: it has been tested under Wine,

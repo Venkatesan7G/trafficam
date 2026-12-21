@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=trafficam agent
+Comment=Shows trafficam network alerts
+Exec=/usr/bin/trafficam agent
+Icon=trafficam
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
