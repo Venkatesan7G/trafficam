@@ -74,6 +74,12 @@ type Server struct {
 	AllowText func() error
 	Log       *slog.Logger
 
+	// Settings and SaveSettings read and change the user's settings.
+	Settings     func() (Settings, error)
+	SaveSettings func(SettingsChange) error
+	// OnClosed, if set, is called when the user has closed the last window.
+	OnClosed func()
+
 	TicketTTL  time.Duration // [12h] how long an unused ticket stays valid
 	SessionTTL time.Duration // [12h]
 
@@ -83,6 +89,9 @@ type Server struct {
 	tickets  map[string]time.Time
 	sessions map[string]time.Time
 	hs       *http.Server
+	windows  map[chan string]bool // open windows, see settings.go
+	opened   int                  // windows opened so far
+	quitting bool
 }
 
 func randHex(n int) string {
@@ -163,6 +172,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
+		s.closeWindows()
 		s.hs.Shutdown(c)
 	}()
 	err := s.hs.Serve(l)
@@ -198,6 +208,10 @@ func (s *Server) Handler() http.Handler {
 		files.ServeHTTP(w, r2)
 	})
 	m.HandleFunc("POST /launch", s.launch)
+	m.HandleFunc("GET /api/events", s.events)
+	if s.Settings != nil {
+		s.settingsHandlers(m)
+	}
 	api := func(pattern string, h func(ctx context.Context, b Backend, r *http.Request) (any, error)) {
 		m.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if !s.hasSession(r) {
@@ -387,6 +401,7 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "refused", http.StatusForbidden)
 		return
 	}
+	w.Header().Set("X-Trafficam-Windows", strconv.Itoa(s.OpenWindows()))
 	fmt.Fprint(w, s.TicketURL())
 }
 

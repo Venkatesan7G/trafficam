@@ -120,7 +120,7 @@ func Run(ctx context.Context, in Inputs) []Result {
 			add("Start at login", Pass, "The notification agent starts when you log in.", "")
 		default:
 			add("Start at login", Warn, "The notification agent does not start by itself, so you would miss alerts after a restart.",
-				"Run: trafficam agent -autostart on")
+				"Turn on Start on login in Settings, or run: trafficam agent -autostart on")
 		}
 	}
 	return out

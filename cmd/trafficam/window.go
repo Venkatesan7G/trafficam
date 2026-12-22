@@ -64,7 +64,15 @@ func removeLauncher(s *ui.Server) {
 	}
 }
 
-// askRunningAgent gets a fresh one-time link from the running agent.
+// isWindowTitle reports whether a window with this title is ours. The page
+// sets it (see renderStatus in app.js).
+func isWindowTitle(t string) bool {
+	return t == "trafficam" || (strings.HasPrefix(t, "(") && strings.HasSuffix(t, ") trafficam"))
+}
+
+// askRunningAgent gets a fresh one-time link from the running agent. If a
+// window is open already, it is brought to the front instead and the link is
+// "".
 func askRunningAgent() (string, error) {
 	b, err := os.ReadFile(launcherFile())
 	if err != nil {
@@ -88,6 +96,9 @@ func askRunningAgent() (string, error) {
 	u, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(string(u), "http://127.0.0.1:") {
 		return "", fmt.Errorf("agent refused: %s", resp.Status)
+	}
+	if n := resp.Header.Get("X-Trafficam-Windows"); n != "" && n != "0" && focusWindow() {
+		return "", nil
 	}
 	return string(u), nil
 }
@@ -113,8 +124,9 @@ func newWindow(addrs []string, desk notify.Desktop, agentRunning bool, log *slog
 			}
 			return c, nil
 		},
+		Check:    func(ctx context.Context) []selfcheck.Result { return runCheck(ctx, addrs, desk, agentRunning) },
+		Settings: currentSettings, SaveSettings: saveSettings,
 		AllowText: allowText,
-		Check:     func(ctx context.Context) []selfcheck.Result { return runCheck(ctx, addrs, desk, agentRunning) },
 	}
 }
 
@@ -137,6 +149,9 @@ func uiCommand(args []string) error {
 	api := fs.String("api", "", "address of the watcher's local API (default: the usual places)")
 	fs.Parse(args)
 	if u, err := askRunningAgent(); err == nil {
+		if u == "" {
+			return nil // it was open already
+		}
 		return openBrowser(u)
 	}
 	// No agent running: start it, so the window stays available and alerts

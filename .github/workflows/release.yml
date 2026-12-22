@@ -142,7 +142,7 @@ jobs:
           ls -l out
 
       - name: Check the .deb installs, captures traffic, and uninstalls
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           sudo apt-get update -q
           sudo apt-get install -y ./out/*.deb desktop-file-utils
@@ -239,7 +239,7 @@ jobs:
           Get-ChildItem out
 
       - name: Check the installer installs, captures traffic, and uninstalls
-        timeout-minutes: 5
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $setup = (Get-ChildItem out\*-setup.exe).FullName
@@ -263,6 +263,8 @@ jobs:
             $c = $checks | Where-Object name -eq $name
             if ($c.level -ne 'pass') { Get-Content "$env:ProgramData\trafficam\trafficam.log" -ErrorAction SilentlyContinue; throw "check '$name' did not pass: $($c.detail)" }
           }
+          # The desktop side: the icon by the clock, its menu, and closing the window.
+          & .\packaging\windows\check-desktop.ps1
           $un = "$env:ProgramFiles\trafficam\unins000.exe"
           $p = Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "uninstall failed: $($p.ExitCode)" }
