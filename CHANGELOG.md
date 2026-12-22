@@ -10,6 +10,8 @@
 - Closing the window now keeps trafficam running by the clock. A new Settings
   page can change that, and turns Start on login on or off.
 - Opening trafficam again brings back the open window instead of a second one.
+- Linux: capture no longer fails on kernels where a loaded module has unusual
+  type information, as on some Ubuntu systems.
 
 ## 0.1.0-beta.1 (2026-12-21)
 
