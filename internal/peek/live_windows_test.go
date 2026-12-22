@@ -3,11 +3,12 @@
 package peek
 
 import (
-	"bytes"
 	"context"
+	"fmt"
 	"net"
 	"net/netip"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,8 +33,8 @@ func letReceive(t *testing.T) {
 	})
 }
 
-// TestRawIPv6 checks what Windows hands over for IPv6, using this PC's own
-// address because CI machines have no IPv6 network.
+// TestRawIPv6 checks IPv6 with traffic between this PC's own addresses,
+// because CI machines have no IPv6 network.
 func TestRawIPv6(t *testing.T) {
 	if os.Getenv("TRAFFICAM_REQUIRE_ETW") == "" {
 		t.Skip("set TRAFFICAM_REQUIRE_ETW=1 and run as administrator to read real packets")
@@ -44,46 +45,71 @@ func TestRawIPv6(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer windows.WSACleanup()
-	s, err := openRaw(netip.IPv6Loopback())
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var mu sync.Mutex
+	seen := map[string]bool{}
+	var wg sync.WaitGroup
+	for _, r := range rawSockets([]netip.Addr{netip.IPv6Loopback()}) {
+		s, err := r.open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer windows.Closesocket(s)
+			if err := r.read(ctx, s, func(p packet) {
+				mu.Lock()
+				defer mu.Unlock()
+				seen[fmt.Sprintf("%s %v>%v %s", p.Proto, p.Src, p.Dst, p.Payload)] = true
+			}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+
+	u, err := net.ListenPacket("udp6", "[::1]:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer windows.Closesocket(s)
-	l, err := net.ListenPacket("udp6", "[::1]:0")
+	defer u.Close()
+	l, err := net.Listen("tcp6", "[::1]:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	c, err := net.Dial("udp6", l.LocalAddr().String())
+	c, err := net.Dial("tcp6", l.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	go func() {
-		for ctx.Err() == nil {
-			c.Write([]byte("hello over IPv6"))
-			time.Sleep(200 * time.Millisecond)
-		}
-	}()
-	found := false
-	err = readRaw(ctx, s, func(b []byte) {
-		if found || !bytes.Contains(b, []byte("hello over IPv6")) {
-			return
-		}
-		p, ok := parsePacket(b)
-		t.Logf("raw % x\nparsed %+v %v", b, p, ok)
-		if ok && p.Src.String() == c.LocalAddr().String() && p.Dst.String() == c.RemoteAddr().String() {
-			found = true
-			cancel()
-		}
-	})
-	if err != nil {
-		t.Fatal(err)
+	_, port, _ := net.SplitHostPort(u.LocalAddr().String())
+	want := []string{
+		fmt.Sprintf("udp %v>%v to self", u.LocalAddr(), u.LocalAddr()),
+		fmt.Sprintf("udp [::1]:%s>[ff02::1]:9999 to all", port), // a destination that is not the socket's own address
+		fmt.Sprintf("tcp %v>%v hello", c.LocalAddr(), c.RemoteAddr()),
 	}
-	if !found {
-		t.Error("the IPv6 packet was not seen, or came without its header")
+	missing := func() (m []string) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, w := range want {
+			if !seen[w] {
+				m = append(m, w)
+			}
+		}
+		return m
 	}
+	for ctx.Err() == nil && len(missing()) > 0 {
+		u.WriteTo([]byte("to self"), u.LocalAddr())
+		u.WriteTo([]byte("to all"), &net.UDPAddr{IP: net.ParseIP("ff02::1"), Port: 9999, Zone: "1"})
+		c.Write([]byte("hello"))
+		time.Sleep(100 * time.Millisecond)
+	}
+	if m := missing(); len(m) > 0 {
+		t.Errorf("not seen: %q\nseen: %v", m, seen)
+	}
+	cancel()
+	wg.Wait()
 }

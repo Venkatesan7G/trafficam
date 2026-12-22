@@ -4,11 +4,13 @@ package peek
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"sync"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -64,13 +66,13 @@ func systemSource(ctx context.Context, got func(p packet, out bool)) error {
 	defer cancel()
 	var wg sync.WaitGroup
 	var mu sync.Mutex // got is called from one goroutine at a time
-	errc := make(chan error, len(addrs))
+	errc := make(chan error, 2*len(addrs))
 	var openErr error
 	started := 0
-	for _, a := range addrs {
-		s, err := openRaw(a)
+	for _, r := range rawSockets(addrs) {
+		s, err := r.open()
 		if err != nil {
-			openErr = errors.Join(openErr, fmt.Errorf("%s: %w", a, err))
+			openErr = errors.Join(openErr, fmt.Errorf("%s: %w", r.addr, err))
 			continue
 		}
 		started++
@@ -78,11 +80,7 @@ func systemSource(ctx context.Context, got func(p packet, out bool)) error {
 		go func() {
 			defer wg.Done()
 			defer windows.Closesocket(s)
-			errc <- readRaw(ctx, s, func(b []byte) {
-				p, ok := parsePacket(b)
-				if !ok {
-					return
-				}
+			errc <- r.read(ctx, s, func(p packet) {
 				if out, ok := direction(p, mine); ok {
 					mu.Lock()
 					got(p, out)
@@ -108,16 +106,37 @@ func systemSource(ctx context.Context, got func(p packet, out bool)) error {
 	return last
 }
 
-func openRaw(a netip.Addr) (windows.Handle, error) {
-	family, proto := windows.AF_INET, windows.IPPROTO_IP
-	var sa windows.Sockaddr = &windows.SockaddrInet4{Addr: [4]byte(a.AsSlice()[:4])}
-	if a.Is6() {
-		family, proto = windows.AF_INET6, windows.IPPROTO_IPV6
-		s6 := &windows.SockaddrInet6{Addr: a.As16()}
-		fmt.Sscan(a.Zone(), &s6.ZoneId)
+// rawSocket is one raw socket to open. Windows hands over IPv4 packets whole,
+// for every protocol at once. For IPv6 it leaves out the IP header, so there is
+// one socket per protocol, and the addresses come with the packet instead.
+type rawSocket struct {
+	addr  netip.Addr
+	proto byte // IPv6 only: 6 (TCP) or 17 (UDP)
+}
+
+func rawSockets(addrs []netip.Addr) (out []rawSocket) {
+	for _, a := range addrs {
+		if a.Is4() {
+			out = append(out, rawSocket{addr: a})
+		} else {
+			out = append(out, rawSocket{a, windows.IPPROTO_TCP}, rawSocket{a, windows.IPPROTO_UDP})
+		}
+	}
+	return out
+}
+
+func (r rawSocket) open() (windows.Handle, error) {
+	family := windows.AF_INET6
+	var sa windows.Sockaddr
+	if r.addr.Is4() {
+		family = windows.AF_INET
+		sa = &windows.SockaddrInet4{Addr: r.addr.As4()}
+	} else {
+		s6 := &windows.SockaddrInet6{Addr: r.addr.As16()}
+		fmt.Sscan(r.addr.Zone(), &s6.ZoneId)
 		sa = s6
 	}
-	s, err := windows.Socket(family, windows.SOCK_RAW, proto)
+	s, err := windows.Socket(family, windows.SOCK_RAW, int(r.proto)) // IPv4: 0 = all
 	if err != nil {
 		return 0, fmt.Errorf("socket: %w", err)
 	}
@@ -132,6 +151,11 @@ func openRaw(a netip.Addr) (windows.Handle, error) {
 	if err := windows.SetsockoptInt(s, windows.SOL_SOCKET, soRcvTimeo, recvTimeoutMsec); err != nil {
 		return fail("receive timeout", err)
 	}
+	if r.addr.Is6() {
+		if err := windows.SetsockoptInt(s, windows.IPPROTO_IPV6, windows.IPV6_PKTINFO, 1); err != nil {
+			return fail("IPV6_PKTINFO", err)
+		}
+	}
 	mode := uint32(rcvAllIPLevel)
 	var n uint32
 	if err := windows.WSAIoctl(s, sioRcvAll, (*byte)(unsafe.Pointer(&mode)), 4, nil, 0, &n, nil, 0); err != nil {
@@ -140,19 +164,57 @@ func openRaw(a netip.Addr) (windows.Handle, error) {
 	return s, nil
 }
 
-func readRaw(ctx context.Context, s windows.Handle, got func([]byte)) error {
+func (r rawSocket) read(ctx context.Context, s windows.Handle, got func(packet)) error {
 	buf := make([]byte, 65536)
 	for ctx.Err() == nil {
-		n, _, err := windows.Recvfrom(s, buf, 0)
+		var p packet
+		var ok bool
+		var err error
+		if r.addr.Is4() {
+			var n int
+			if n, _, err = windows.Recvfrom(s, buf, 0); err == nil {
+				p, ok = parsePacket(buf[:n])
+			}
+		} else {
+			var n int
+			var src, dst netip.Addr
+			if n, src, dst, err = recvIPv6(s, buf); err == nil && src.IsValid() && dst.IsValid() {
+				p, ok = parseTransport(r.proto, src, dst, buf[:n])
+			}
+		}
 		if errors.Is(err, windows.WSAETIMEDOUT) || errors.Is(err, windows.WSAEMSGSIZE) {
 			continue
 		}
 		if err != nil {
 			return fmt.Errorf("read packet: %w", err)
 		}
-		if n > 0 {
-			got(buf[:n])
+		if ok {
+			got(p)
 		}
 	}
 	return nil
+}
+
+// recvIPv6 reads one packet, without its IP header, and its two addresses.
+func recvIPv6(s windows.Handle, buf []byte) (n int, src, dst netip.Addr, err error) {
+	var from syscall.RawSockaddrAny
+	// Room for WSACMSGHDR (16 bytes) and IN6_PKTINFO (address, then the
+	// network card's number), as 64-bit words so that it is aligned.
+	var control [8]uint64
+	data := windows.WSABuf{Len: uint32(len(buf)), Buf: &buf[0]}
+	msg := windows.WSAMsg{
+		Name: &from, Namelen: int32(unsafe.Sizeof(from)),
+		Buffers: &data, BufferCount: 1,
+		Control: windows.WSABuf{Len: uint32(unsafe.Sizeof(control)), Buf: (*byte)(unsafe.Pointer(&control))},
+	}
+	var got uint32
+	if err := windows.WSARecvMsg(s, &msg, &got, nil, nil); err != nil {
+		return 0, src, dst, err
+	}
+	src = netip.AddrFrom16((*windows.RawSockaddrInet6)(unsafe.Pointer(&from)).Addr)
+	c := unsafe.Slice((*byte)(unsafe.Pointer(&control)), unsafe.Sizeof(control))[:min(msg.Control.Len, 64)]
+	if len(c) >= 32 && binary.LittleEndian.Uint32(c[8:]) == windows.IPPROTO_IPV6 && binary.LittleEndian.Uint32(c[12:]) == windows.IPV6_PKTINFO {
+		dst = netip.AddrFrom16([16]byte(c[16:32]))
+	}
+	return int(got), src, dst, nil
 }
