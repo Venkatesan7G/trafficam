@@ -30,10 +30,11 @@ func TestLiveSource(t *testing.T) {
 	if os.Getenv("TRAFFICAM_PEEK_TEST") == "" && os.PathSeparator == '/' {
 		t.Skip("TRAFFICAM_REQUIRE_ETW is for Windows")
 	}
+	letReceive(t)
 	var mu sync.Mutex
 	var sent, received strings.Builder
 	var local, remote netip.AddrPort
-	packets, v6 := 0, 0
+	packets, in, v6 := 0, 0, 0
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -41,6 +42,9 @@ func TestLiveSource(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			packets++
+			if !out {
+				in++
+			}
 			if p.Src.Addr().Is6() {
 				v6++
 			}
@@ -48,7 +52,7 @@ func TestLiveSource(t *testing.T) {
 			if !out {
 				l, r = r, l
 			}
-			if p.Proto != event.TCP || r.Port() != 80 {
+			if p.Proto != event.TCP || r.Port() != 80 || r.Addr() == netip.MustParseAddr("168.63.129.16") { // that address is Azure's own service on CI machines
 				return
 			}
 			local, remote = l, r
@@ -102,7 +106,7 @@ func TestLiveSource(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	t.Logf("%d packets with contents (%d IPv6); %v <-> %v\nsent %q\nreceived %q", packets, v6, local, remote, sent.String(), received.String())
+	t.Logf("%d packets with contents (%d received, %d IPv6); %v <-> %v\nsent %q\nreceived %q", packets, in, v6, local, remote, sent.String(), received.String())
 	if !strings.Contains(sent.String(), "GET /connecttest.txt") {
 		t.Error("the request was not seen")
 	}
