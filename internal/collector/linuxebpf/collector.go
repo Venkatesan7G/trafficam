@@ -34,6 +34,7 @@ import (
 
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/asm"
+	"github.com/cilium/ebpf/btf"
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
 	"github.com/cilium/ebpf/rlimit"
@@ -174,7 +175,15 @@ func (c *Collector) Run(ctx context.Context, emit func(event.Flow)) error {
 			delete(spec.Programs, h.prog)
 		}
 	}
-	coll, err := ebpf.NewCollection(spec)
+	// Everything we hook or read is in the kernel itself, so leave the type
+	// info of loaded modules out. Otherwise one module with odd type info
+	// (seen on Ubuntu: sha1_ssse3) stops the whole program from loading.
+	var opts ebpf.CollectionOptions
+	if ks, err := kernelSpec(); err == nil {
+		opts.Programs.KernelTypes = ks
+		opts.Programs.KernelModuleTypes = map[string]*btf.Spec{} // not nil: that means "all"
+	}
+	coll, err := ebpf.NewCollectionWithOptions(spec, opts)
 	if err != nil {
 		var ve *ebpf.VerifierError
 		if errors.As(err, &ve) {

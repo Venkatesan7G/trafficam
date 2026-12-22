@@ -9,6 +9,8 @@
 - Linux: the .deb and .rpm now start trafficam, add it to the applications menu
   and show notifications after login. Before, the window could not reach the
   installed service.
+- Linux: capture no longer fails on kernels where a loaded module has unusual
+  type information, as on some Ubuntu systems.
 
 ## 0.1.0-beta.1 (2026-12-21)
 
