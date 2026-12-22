@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Linux: the .deb and .rpm now start trafficam, add it to the applications menu
+  and show notifications after login. Before, the window could not reach the
+  installed service.
+- An icon by the clock, with a menu to open trafficam, see alerts, change
+  settings, stop recording (Windows) and quit.
+- Closing the window now keeps trafficam running by the clock. A new Settings
+  page can change that, and turns Start on login on or off.
+- Opening trafficam again brings back the open window instead of a second one.
+
 ## 0.1.0-beta.1 (2026-12-21)
 
 The first release you can download. It is a beta: it has been tested under Wine,

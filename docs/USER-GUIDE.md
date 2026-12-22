@@ -5,14 +5,13 @@ shows a notification when one starts talking somewhere new. It only watches: it
 never blocks or deletes anything, and sends nothing off your PC. It is not an
 antivirus.
 
-To install it on Windows, see the [README](../README.md#download). On Linux,
-build it, then:
+To install it, see the [README](../README.md#download). If you built it from
+source on Linux instead of using a package:
 
 ```sh
-sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER   # then log out and back in
+sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER
 sudo ./trafficam live
 ./trafficam agent -autostart on
-./trafficam agent &
 ./trafficam ui
 ```
 
@@ -46,7 +45,13 @@ trafficam check    # the same self-check, in the terminal; exit code 1 if someth
 
 - **Overview:** whether anything needs your attention, where trafficam is on its
   30-day learning ramp, how many programs and destinations it has learned, and how
-  many alerts it raised this week.
+  many alerts it raised this week. The doodle shows what trafficam is doing:
+  listening, learning (training now), watching, an alert to look at, or asleep
+  when the service can't be reached.
+- **Model:** how many records it has collected, when it last trained and what came
+  of it, and the programs and destinations it knows. The first training needs
+  10,000 records older than a day. It trains each night after 3 AM, or half an
+  hour after the service starts if the computer was off then.
 - **Alerts:** each alert with its reasons. **OK** means "I know about this".
   **Don't show again** puts exactly that program and destination on your ignore
   list. If a program keeps doing the same thing, you get one alert with a
@@ -56,16 +61,33 @@ trafficam check    # the same self-check, in the terminal; exit code 1 if someth
   notifications work, does the agent start at login. Installers run
   `trafficam check` for the same list.
 
+- **Settings:** start on login, and whether closing the window keeps trafficam
+  running.
+
 ![Alerts](images/window-alerts.png)
+
+![Model](images/window-model.png)
 
 On Windows, `trafficam ui` opens a window of its own using Microsoft Edge, or
 your default browser if Edge is missing. On Linux it opens in your browser. The
-window follows your light or dark setting.
+window follows your light or dark setting until you use the switch at the
+bottom of the sidebar.
 
 The window is served by `trafficam agent` on `127.0.0.1` only, on a random
 port. Getting in needs a one-time link, which is used up on first use, so a
 link left in your browser history doesn't work again and other users on the
 PC can't get in. It loads nothing from the internet.
+
+**The icon by the clock.** trafficam starts there when you log in, without
+opening its window, and stays there when you close the window. Click the icon to
+open the window. Right-click it for alerts, settings and Quit. On Windows the
+icon may be behind the `^` arrow; drag it out to keep it in view. On Linux the
+icon needs a desktop that shows such icons, such as KDE, Xfce or Cinnamon.
+
+**Recording is separate.** The background service keeps recording when you close
+the window or quit. It saves about every minute, and once more when it stops. To
+stop it, choose **Stop recording until restart** in the icon's menu on Windows,
+or run `sudo systemctl stop trafficam` on Linux.
 
 **What the desktop can change.** The window, and anything else running as
 you, can make trafficam *louder* (add to the watch list, take rules off the
@@ -94,8 +116,8 @@ no other computer can reach it. The operating system checks who is
 connecting before anything is read:
 
 - **Linux:** root, or members of the `trafficam` group. Add yourself once:
-  `sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER`, then log
-  out and back in.
+  `sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER`. The .deb
+  and .rpm packages do this for the person who installs them.
 - **Windows:** SYSTEM, Administrators and the signed-in user.
 
 The agent never floods you. It shows at most 3 notifications a minute and

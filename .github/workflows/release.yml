@@ -140,16 +140,40 @@ jobs:
           tar -czf "out/$name.tar.gz" "$name"
           ls -l out
 
-      - name: Check the .deb installs and runs
-        timeout-minutes: 3
+      - name: Check the .deb installs, captures traffic, and uninstalls
+        timeout-minutes: 8
         run: |
-          sudo dpkg -i out/*.deb
-          trafficam version
-          test -f /usr/lib/systemd/system/trafficam.service
-          test -f /etc/trafficam/watch.txt
+          sudo apt-get update -q
+          sudo apt-get install -y ./out/*.deb desktop-file-utils
+          desktop-file-validate /usr/share/applications/trafficam.desktop /etc/xdg/autostart/trafficam-agent.desktop
           systemd-analyze verify /usr/lib/systemd/system/trafficam.service
-          sudo dpkg --purge trafficam
+          for i in 1 2 3 4 5; do curl -s -o /dev/null https://github.com; sleep 2; done
+          sleep 20
+          # As this normal user, who was added to the trafficam group a moment
+          # ago and has not logged out since.
+          trafficam check | tee check.txt || true
+          for name in "Watcher service" "Tamper check" "Network capture" "Start at login"; do
+            grep -qF "[ok  ] $name" check.txt || { journalctl -u trafficam --no-pager | tail -50; echo "check '$name' did not pass"; exit 1; }
+          done
+          # Changing a list from the window has to reach /etc/trafficam.
+          curl -sS --fail-with-body --unix-socket /run/trafficam/api.sock -H 'Content-Type: application/json' \
+            -d '{"pattern":"list-check.example"}' http://trafficam/v1/lists/watch/add
+          sudo grep -q list-check.example /etc/trafficam/watch.txt
+          # Someone outside the group must be turned away.
+          if sudo -u nobody curl -sS -m 10 --unix-socket /run/trafficam/api.sock http://trafficam/v1/status; then echo "another user got in"; exit 1; fi
+          sudo apt-get purge -y trafficam
           ! test -e /usr/bin/trafficam
+          ! systemctl is-active trafficam
+
+      - name: Check the .rpm installs on Fedora
+        timeout-minutes: 5
+        run: |
+          docker run --rm -v "$PWD/out:/out:ro" fedora:latest sh -ec '
+            dnf install -y -q /out/*.rpm
+            trafficam version
+            getent group trafficam
+            rpm -e trafficam
+            ! test -e /usr/bin/trafficam'
 
       - name: Add the files to the draft release
         if: env.PUBLISH == 'true'
@@ -214,7 +238,7 @@ jobs:
           Get-ChildItem out
 
       - name: Check the installer installs, captures traffic, and uninstalls
-        timeout-minutes: 5
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $setup = (Get-ChildItem out\*-setup.exe).FullName
@@ -238,6 +262,8 @@ jobs:
             $c = $checks | Where-Object name -eq $name
             if ($c.level -ne 'pass') { Get-Content "$env:ProgramData\trafficam\trafficam.log" -ErrorAction SilentlyContinue; throw "check '$name' did not pass: $($c.detail)" }
           }
+          # The desktop side: the icon by the clock, its menu, and closing the window.
+          & .\packaging\windows\check-desktop.ps1
           $un = "$env:ProgramFiles\trafficam\unins000.exe"
           $p = Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "uninstall failed: $($p.ExitCode)" }

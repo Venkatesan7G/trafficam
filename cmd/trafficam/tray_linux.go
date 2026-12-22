@@ -38,3 +38,6 @@ func trayIcon() []byte {
 }
 
 func controlRecording(bool) error { return errors.New("use systemctl") }
+
+// focusWindow is only possible on Windows; here a new browser tab opens.
+func focusWindow() bool { return false }

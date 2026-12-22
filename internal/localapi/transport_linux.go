@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,7 +18,7 @@ import (
 )
 
 // GroupName is the Unix group whose members may use the local API (the
-// installer adds the desktop user to it). root always may.
+// packages add the user who installs trafficam). root always may.
 const GroupName = "trafficam"
 
 // SystemSocket is where the service listens when it runs as root.
@@ -61,9 +62,10 @@ func Listen(addr string) (net.Listener, error) {
 		gid, _ = strconv.Atoi(g.Gid)
 	}
 	if gid >= 0 && os.Geteuid() == 0 {
-		if err := os.Chown(addr, 0, gid); err == nil {
-			os.Chmod(addr, 0o660)
-		}
+		// Anyone may knock, but Accept hangs up on everyone who isn't root or
+		// in the group. File permissions alone would keep out a user who was
+		// just added to the group until they log out and in again.
+		os.Chmod(addr, 0o666)
 	}
 	return &authListener{Listener: l, gid: gid, self: os.Geteuid()}, nil
 }
@@ -112,7 +114,18 @@ func (a *authListener) allowed(c net.Conn) bool {
 	if int(cred.Gid) == a.gid {
 		return true
 	}
-	return inGroup(int(cred.Pid), a.gid)
+	return inGroup(int(cred.Pid), a.gid) || isMember(cred.Uid, a.gid)
+}
+
+// isMember looks the user up in the system's group list. That also finds a
+// user who was added after logging in, whose programs don't carry the group yet.
+func isMember(uid uint32, gid int) bool {
+	u, err := user.LookupId(strconv.Itoa(int(uid)))
+	if err != nil {
+		return false
+	}
+	ids, err := u.GroupIds()
+	return err == nil && slices.Contains(ids, strconv.Itoa(gid))
 }
 
 // inGroup reads the caller's supplementary groups from /proc.

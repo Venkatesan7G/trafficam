@@ -13,8 +13,8 @@ package main
 //	trafficam check                 check that everything is installed and working
 //
 // On Linux your user must be in the "trafficam" group to read alerts from a
-// watcher running as root:  sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER
-// (then log out and in again). On Windows any logged-in user can.
+// watcher running as root. The packages take care of that; otherwise:
+// sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER. On Windows any logged-in user can.
 
 import (
 	"context"
