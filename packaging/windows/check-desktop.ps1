@@ -43,6 +43,14 @@ Until 'the icon by the clock is there after installing' 15 { (Tray) -ne [IntPtr]
 Start-Sleep 3
 
 OpenWindow
+# TEMPORARY: a picture for the pull request
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+[Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+$ms = New-Object IO.MemoryStream
+$bmp.Save($ms, [Drawing.Imaging.ImageFormat]::Png)
+'SHOT-BEGIN'; [Convert]::ToBase64String($ms.ToArray(), 'InsertLineBreaks') -split "`r`n"; 'SHOT-END'
 StartAgent 'ui'; Start-Sleep 5
 if ([Tc.Win]::Pages().Count -ne 1) { throw "opening trafficam again gave $([Tc.Win]::Pages().Count) windows" }
 'ok: opening it again uses the same window'
