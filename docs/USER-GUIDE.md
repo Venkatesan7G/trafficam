@@ -41,7 +41,7 @@ trafficam ui       # open it (clicking a notification does too)
 trafficam check    # the same self-check, in the terminal; exit code 1 if something is wrong
 ```
 
-![Overview screen](images/window-progress.png)
+![Overview screen](images/overview-light.png)
 
 - **Overview:** whether anything needs your attention, where trafficam is on its
   30-day learning ramp, how many programs and destinations it has learned, and how
@@ -67,9 +67,9 @@ trafficam check    # the same self-check, in the terminal; exit code 1 if someth
 - **Settings:** start on login, and whether closing the window keeps trafficam
   running.
 
-![Alerts](images/window-alerts.png)
+![Alerts](images/alerts-light.png)
 
-![Model](images/window-model.png)
+![Model](images/model-light.png)
 
 On Windows, `trafficam ui` opens a window of its own using Microsoft Edge, or
 your default browser if Edge is missing. On Linux it opens in your browser. The

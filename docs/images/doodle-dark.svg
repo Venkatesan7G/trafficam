@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 112" width="336" height="224" fill="none" stroke="#fbfbfb" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    * { transform-box: fill-box; transform-origin: center; }
+    .paper { fill: #2b2b2a; } .tint { fill: #41527a; } .ink { fill: #fbfbfb; stroke: none; }
+    .packet { fill: #9dbcfa; stroke: none; } .soft { stroke: #8f8d8a; stroke-width: 2; } .shine { fill: #2b2b2a; stroke: none; }
+    @media (prefers-reduced-motion: no-preference) {
+      .body { animation: d-breathe 3.6s ease-in-out infinite; transform-origin: 50% 100%; }
+      .eye { animation: d-blink 5.2s infinite; }
+      .pupil { animation: d-look 5.4s ease-in-out infinite; }
+      .for-watching .packet { animation: d-pass 5.4s ease-in-out infinite; }
+    }
+    @keyframes d-breathe { 50% { transform: scale(1.015, .975); } }
+    @keyframes d-blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(.08); } }
+    @keyframes d-look { 0%, 100% { transform: translateX(-7px); } 45%, 55% { transform: translateX(7px); } }
+    @keyframes d-pass { 0%, 100% { transform: translateX(-52px); } 45%, 55% { transform: translateX(52px); } }
+  </style>
+    <path class="soft" d="M10 101.5c22-1.5 41 1 63-.3s52 1.4 85-.4"/>
+    <g class="for-watching"><circle class="packet" cx="84" cy="101" r="3.6"/></g>
+    <g class="body">
+      <path d="M70 92c-.6 3.5-1.5 6-4 8.500M98 92c.6 3.5 1.5 6 4 8.5"/>
+      <path class="soft" d="M84 21c-.8-4 .8-6.5-.4-10.5"/><circle class="packet" cx="83.6" cy="8" r="3"/>
+      <path class="tint" d="M84 20.500c21.5-.6 37 14.5 36.6 36.200C120.3 79 106 94.3 83.5 94 61.5 93.7 47.3 79 47.6 57 47.9 35.5 62.8 21.1 84 20.500z"/>
+      <g class="eye">
+        <path class="paper" d="M84.3 35c12.7-.2 21.5 8.8 21.3 21.3-.2 12.4-9 21.2-21.6 21-12.5-.2-21.3-9-21.1-21.300C63 43.7 71.8 35.2 84.3 35z"/>
+        <g class="pupil"><circle class="ink" cx="84" cy="56" r="9"/><circle class="shine" cx="87.3" cy="52.7" r="2.7"/></g>
+      </g>
+    </g>
+  </svg>

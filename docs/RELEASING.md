@@ -22,7 +22,7 @@ GitHub Actions builds, tests and publishes the downloads
 
 1. Add a `## <version> (<date>)` section to [CHANGELOG.md](../CHANGELOG.md). It
    becomes the release notes.
-2. Change the download link in the README to the new version.
+2. Change the download links in the README to the new version.
 3. Put the new version, such as `0.1.0`, in `packaging/VERSION`.
 4. Merge that to `main`.
 
