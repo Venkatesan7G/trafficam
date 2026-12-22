@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/doodle-dark.svg">
-  <img src="docs/images/doodle-light.svg" alt="" width="240">
+  <img src="docs/images/doodle-light.svg" alt="" width="180">
 </picture>
 
 # trafficam
@@ -11,11 +11,16 @@
 
 Private and on-device. It learns what is normal, then tells you what isn't.
 
-[![Latest release](https://img.shields.io/github/v/release/Venkatesan7G/trafficam?include_prereleases&style=flat-square&label=release&color=2f5fc4)](https://github.com/Venkatesan7G/trafficam/releases)
+<a href="https://github.com/Venkatesan7G/trafficam/releases/download/v0.1.0-beta.2/trafficam-0.1.0-beta.2-windows-amd64-setup.exe"><img src="docs/images/download-windows.svg" alt="Download for Windows" height="44"></a>
+<a href="https://github.com/Venkatesan7G/trafficam/releases/download/v0.1.0-beta.2/trafficam_0.1.0.beta.2_amd64.deb"><img src="docs/images/download-deb.svg" alt="Download for Ubuntu and Debian" height="44"></a>
+<a href="https://github.com/Venkatesan7G/trafficam/releases/download/v0.1.0-beta.2/trafficam-0.1.0.beta.2-1.x86_64.rpm"><img src="docs/images/download-rpm.svg" alt="Download for Fedora" height="44"></a>
+
+Latest version: **<!-- version -->0.1.0-beta.2<!-- /version -->** · [ARM and install steps](#download)
+
 [![Windows and Linux](https://img.shields.io/badge/Windows_%7C_Linux-2f5fc4?style=flat-square)](#download)
 [![GPL-3.0 licence](https://img.shields.io/badge/licence-GPL--3.0-2f5fc4?style=flat-square)](LICENSE)
 
-**[Download](#download)** · **[User guide](docs/USER-GUIDE.md)** · **[How it works](#how-it-works)** · **[Privacy](#privacy)**
+**[User guide](docs/USER-GUIDE.md)** · **[How it works](#how-it-works)** · **[Privacy](#privacy)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">

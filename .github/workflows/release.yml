@@ -115,6 +115,7 @@ jobs:
         timeout-minutes: 5
         env: { CGO_ENABLED: '1' }
         run: |
+          bash packaging/update-readme.sh "${{ needs.prepare.outputs.version }}" # the README is in the packages too
           mkdir -p dist
           go build -trimpath -ldflags "-s -w -X main.version=${{ needs.prepare.outputs.version }}" -o dist/trafficam ./cmd/trafficam
           go build -trimpath -ldflags "-s -w" -o dist/ebpfcheck ./cmd/ebpfcheck
@@ -211,6 +212,7 @@ jobs:
         shell: bash
         env: { CGO_ENABLED: '1' }
         run: |
+          bash packaging/update-readme.sh "${{ needs.prepare.outputs.version }}" # the README is in the installer too
           bash packaging/windows/build.sh "${{ needs.prepare.outputs.version }}"
           ./dist/trafficam.exe version
 
@@ -327,3 +329,21 @@ jobs:
           gh release upload "$TAG" ../SHA256SUMS.txt
       - name: Publish
         run: gh release edit "$TAG" --draft=false
+      # Last, so the links never point at files that are not public yet. A push
+      # made with this token starts no other workflow.
+      - name: Point the README at the new downloads
+        run: |
+          git init -q readme && cd readme
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          url="https://x-access-token:$GH_TOKEN@${GITHUB_SERVER_URL#https://}/$GITHUB_REPOSITORY"
+          for try in 1 2 3; do # again if someone else pushed in between
+            git fetch -q --depth 1 "$url" main
+            git checkout -q -f FETCH_HEAD
+            bash packaging/update-readme.sh "${TAG#v}"
+            if git diff --quiet; then echo "the README is up to date"; exit 0; fi
+            git commit -qam "README: link to ${TAG#v}"
+            if git push -q "$url" HEAD:refs/heads/main; then exit 0; fi
+            sleep 5
+          done
+          echo "could not update the README"; exit 1
