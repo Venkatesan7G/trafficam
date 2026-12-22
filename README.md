@@ -10,11 +10,9 @@ It never blocks anything, and nothing leaves your computer.
 
 ## Download
 
-**[Download trafficam for Windows 10 and 11](https://github.com/Venkatesan7G/trafficam/releases/download/v0.1.0-beta.1/trafficam-0.1.0-beta.1-windows-amd64-setup.exe)** (64-bit, beta) · [All releases](https://github.com/Venkatesan7G/trafficam/releases) · [What's new](CHANGELOG.md)
+### Windows 10 and 11
 
-> **This is a beta.** The installer has been tested under Wine, a Windows
-> emulator, but not yet on a real Windows PC. If something doesn't work, please
-> [open an issue](https://github.com/Venkatesan7G/trafficam/issues).
+**[Download the installer](https://github.com/Venkatesan7G/trafficam/releases/download/v0.1.0-beta.2/trafficam-0.1.0-beta.2-windows-amd64-setup.exe)** (64-bit, beta)
 
 1. Run the installer. It asks for administrator rights, because the watcher
    runs as a Windows service.
@@ -26,7 +24,24 @@ After that it starts with your PC. Open it from the Start menu at any time. For
 the first two days it mostly learns, so a quiet trafficam is normal. To remove
 it, use **Settings > Apps**.
 
-On Linux, [build it from source](#build-from-source).
+### Linux
+
+| | Intel/AMD | ARM |
+|---|---|---|
+| Debian 12+, Ubuntu 22.04+ | [.deb](https://github.com/Venkatesan7G/trafficam/releases/download/v0.1.0-beta.2/trafficam_0.1.0.beta.2_amd64.deb) | [.deb](https://github.com/Venkatesan7G/trafficam/releases/download/v0.1.0-beta.2/trafficam_0.1.0.beta.2_arm64.deb) |
+| Fedora | [.rpm](https://github.com/Venkatesan7G/trafficam/releases/download/v0.1.0-beta.2/trafficam-0.1.0.beta.2-1.x86_64.rpm) | [.rpm](https://github.com/Venkatesan7G/trafficam/releases/download/v0.1.0-beta.2/trafficam-0.1.0.beta.2-1.aarch64.rpm) |
+
+It needs Linux 6.1 or newer (`uname -r` shows yours). Install it from the
+folder you downloaded it to:
+
+```sh
+sudo apt install ./trafficam_*.deb    # Debian, Ubuntu
+sudo dnf install ./trafficam-*.rpm    # Fedora
+```
+
+The watcher starts by itself. Open **trafficam** from your applications menu.
+
+[All releases](https://github.com/Venkatesan7G/trafficam/releases) · [What's new](CHANGELOG.md) · Something not working? [Open an issue](https://github.com/Venkatesan7G/trafficam/issues).
 
 ## What you get
 
@@ -62,8 +77,8 @@ doesn't stop them.
 
 ## Known limits
 
-- The Windows app hasn't been confirmed on a real PC yet, including
-  notifications and TPM key storage.
+- It's a beta. Notifications and TPM key storage haven't been confirmed on many
+  PCs yet.
 - How well it spots real attacks on real networks hasn't been measured.
 - It doesn't come with a list of known-bad sites. You can add one with
   `-blocklist`.
@@ -82,7 +97,7 @@ go build -o trafficam ./cmd/trafficam
 go test ./...
 ```
 
-Then run `sudo ./trafficam live` on Linux (kernel 6.1 or newer), or see
+Then run `sudo ./trafficam live` on Linux, or see
 [Windows from a terminal](docs/WINDOWS.md). To try it on made-up traffic,
 without administrator rights, run `./trafficam demo`.
 
@@ -102,7 +117,7 @@ without administrator rights, run `./trafficam demo`.
 
 ## Next
 
-- Confirm the Windows app on real PCs, and sign the installer.
+- Test on more PCs, and sign the Windows installer.
 - Measure false alarms and missed attacks on real traffic.
 - Create the signing key for knowledge packs, so known-bad lists can ship.
 - Finish the optional pretrained model.
