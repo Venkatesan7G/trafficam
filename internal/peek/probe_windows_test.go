@@ -23,6 +23,7 @@ func TestProbeIPv6(t *testing.T) {
 		t.Skip()
 	}
 	letReceive(t)
+	defer t.Error("temporary: fail so that the log is printed")
 	var data windows.WSAData
 	windows.WSAStartup(0x202, &data)
 	defer windows.WSACleanup()
