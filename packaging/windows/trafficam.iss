@@ -70,9 +70,9 @@ Name: "{autoprograms}\trafficam"; Filename: "{app}\trafficamw.exe"; Parameters: 
 
 [Registry]
 ; Start the agent when anyone signs in. Each user can turn it off for
-; themselves in Settings > Apps > Startup.
+; themselves on trafficam's Settings page ("-login" checks that choice).
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; \
-  ValueName: "trafficam-agent"; ValueData: """{app}\trafficamw.exe"" agent"; Flags: uninsdeletevalue
+  ValueName: "trafficam-agent"; ValueData: """{app}\trafficamw.exe"" agent -login"; Flags: uninsdeletevalue
 ; The name and icon Windows shows on notifications.
 Root: HKLM; Subkey: "Software\Classes\AppUserModelId\{#AppUserModelID}"; ValueType: string; \
   ValueName: "DisplayName"; ValueData: "trafficam"; Flags: uninsdeletekey
@@ -114,12 +114,15 @@ begin
   end;
 end;
 
-// The agent has no window to close, so it is ended directly. It keeps nothing
-// in memory that would be lost.
+// Asks the agent to close, so its icon by the clock goes away, and ends it if
+// it is still there. It keeps nothing in memory that would be lost.
 procedure StopAgents();
 var
   ResultCode: Integer;
 begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM trafficamw.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if ResultCode = 0 then
+    Sleep(3000);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM trafficamw.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 

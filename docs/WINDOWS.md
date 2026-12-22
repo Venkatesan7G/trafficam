@@ -99,8 +99,15 @@ same program built without a console window; the Start menu entry and the agent
 use it. Its log is `%AppData%\trafficam\agent.log`.
 
 The service cannot show anything on your desktop, so the agent does that. The
-installer starts it for everyone who signs in; each user can turn it off in
-Settings > Apps > Startup.
+installer starts it for everyone who signs in; each user can turn it off on
+trafficam's Settings page. (The installer's entry can't be removed without an
+administrator, so the agent started by it, with `-login`, exits when you turned
+it off.)
+
+The agent also shows the icon by the clock. Closing the window ends only the
+window. Quit in the icon's menu ends the agent, and the service keeps
+recording. "Stop recording until restart" runs `trafficam service stop` as
+administrator; the service then saves what it has and stops.
 
 ## Not done yet
 

@@ -278,6 +278,7 @@ async function refresh() {
     if (current === "alerts") await loadAlerts();
     if (current === "lists") renderLists(await api("/api/lists"));
     if (current === "check") await loadCheck();
+    if (pages[current]) await pages[current]();
   } catch (e) {
     if (current === "check") loadCheck().catch(() => {}); // the check explains what's wrong
     offline();

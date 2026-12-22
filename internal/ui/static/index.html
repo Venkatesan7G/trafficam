@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/model.css">
 <script src="/static/app.js" defer></script>
+<script src="/static/settings.js" defer></script>
 <script src="/static/model.js" defer></script>
 </head>
 <body>
@@ -21,6 +22,7 @@
     <button data-tab="model" title="Model"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8.5 11 6M7 10l4 7M13.5 7.5 17 11M13 17l4-4"/><circle cx="5" cy="9" r="2"/><circle cx="13" cy="5.5" r="2"/><circle cx="12" cy="18.5" r="2"/><circle cx="18.5" cy="12" r="2"/></svg><span class="label">Model</span></button>
     <button data-tab="lists" title="Lists"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="label">Lists</span></button>
     <button data-tab="check" title="Self-check"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg><span class="label">Self-check</span></button>
+    <button data-tab="settings" title="Settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg><span class="label">Settings</span></button>
   </nav>
   <button class="theme" id="theme" role="switch" aria-checked="false" aria-label="Dark mode" title="Dark mode">
     <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.400M5.6 18.4 7 17M17 7l1.4-1.4"/></svg>
@@ -121,6 +123,27 @@
     <div class="between head"><h1>Self-check</h1><button id="recheck">Check again</button></div>
     <ul class="group checks" id="checks"></ul>
   </section>
+
+  <section id="tab-settings" class="tab" hidden>
+    <h1>Settings</h1>
+    <div class="group">
+      <label class="row setting">
+        <span class="text"><b>Start on login</b><span class="sub">trafficam starts as an icon by the clock, without opening this window.</span></span>
+        <input type="checkbox" role="switch" data-setting="start_on_login">
+      </label>
+      <label class="row setting">
+        <span class="text"><b>Keep running when I close the window</b><span class="sub">Closing the window leaves the icon by the clock, so alerts still reach you. Turn this off to quit instead.</span></span>
+        <input type="checkbox" role="switch" data-setting="keep_running">
+      </label>
+    </div>
+    <p class="error hint" id="settings-error" role="alert" hidden></p>
+    <h2>Recording</h2>
+    <div class="group"><div class="block">
+      <b>Closing or quitting trafficam doesn't stop recording</b>
+      <p>A background service does the recording. It saves about every minute, and starts again when this computer does.</p>
+      <p id="stop-hint"></p>
+    </div></div>
+  </section>
   </div>
 </main>
 
@@ -128,6 +151,7 @@
   <span class="live"><span class="dot" id="live-dot" aria-hidden="true"></span><span id="live-text">Connecting…</span></span>
   <span>Only watches. Nothing leaves this computer.</span>
 </footer>
+<div id="quit" role="status" hidden><p><b>trafficam has quit.</b><br>You can close this window.</p></div>
 <template id="doodle">
   <svg viewBox="0 0 168 112" aria-hidden="true">
     <path class="soft" d="M10 101.5c22-1.5 41 1 63-.3s52 1.4 85-.4"/>

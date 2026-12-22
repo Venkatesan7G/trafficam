@@ -45,6 +45,7 @@ func agentCommand(args []string) error {
 	api := fs.String("api", "", "address of the watcher's local API (default: the usual places)")
 	test := fs.Bool("test", false, "show one test notification and exit")
 	auto := fs.String("autostart", "", "on: start the agent when you log in; off: stop doing that")
+	login := fs.Bool("login", false, "started by the login; exits if you turned Start on login off")
 	fs.Parse(args)
 
 	desk := notify.New()
@@ -61,6 +62,8 @@ func agentCommand(args []string) error {
 		return nil
 	case *auto != "":
 		return setAutostart(*auto == "on")
+	case *login && loadSettings().NoLoginStart:
+		return nil
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -69,7 +72,8 @@ func agentCommand(args []string) error {
 		fmt.Println("the trafficam agent is already running")
 		return nil
 	}
-	log := slog.New(slog.NewTextHandler(agentLog(), nil))
+	logTo := agentLog()
+	log := slog.New(slog.NewTextHandler(logTo, nil))
 	if err := desk.Check(); err != nil {
 		log.Warn("desktop notifications may not work", "err", err)
 	}
@@ -79,13 +83,17 @@ func agentCommand(args []string) error {
 	// Clicking a notification opens it. If it can't start, notifications
 	// still work.
 	win := newWindow(addrs, desk, true, log)
+	d := newDesktop(win, desk, addrs, log, logTo, stop)
 	var windowURL func() string
+	served := make(chan struct{}) // closed once open windows know we have quit
 	if l, err := win.Listen(); err != nil {
 		log.Warn("the trafficam window is unavailable", "err", err)
+		close(served)
 	} else {
 		writeLauncher(win)
 		defer removeLauncher(win)
 		go func() {
+			defer close(served)
 			if err := win.Serve(ctx, l); err != nil {
 				log.Error("trafficam window stopped", "err", err)
 			}
@@ -93,7 +101,12 @@ func agentCommand(args []string) error {
 		windowURL = win.TicketURL
 	}
 	log.Info("trafficam agent started", "notifications", desk.Name())
-	return agent.New(agent.Config{Connect: agent.ConnectAny(addrs), Desktop: desk, Log: log, WindowURL: windowURL}).Run(ctx)
+	go agent.New(agent.Config{Connect: agent.ConnectAny(addrs), Desktop: desk, Log: log, WindowURL: windowURL}).Run(ctx)
+	d.runTray(ctx)
+	stop()
+	<-served
+	log.Info("trafficam agent stopped")
+	return nil
 }
 
 // agentLog is where the agent writes its log: the terminal, or agent.log in
