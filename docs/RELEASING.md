@@ -22,14 +22,16 @@ GitHub Actions builds, tests and publishes the downloads
 
 1. Add a `## <version> (<date>)` section to [CHANGELOG.md](../CHANGELOG.md). It
    becomes the release notes.
-2. Change the download links in the README to the new version.
-3. Put the new version, such as `0.1.0`, in `packaging/VERSION`.
-4. Merge that to `main`.
+2. Put the new version, such as `0.1.0`, in `packaging/VERSION`.
+3. Merge that to `main`.
 
 The release appears under *Releases* once every build and test has passed. A
 version with a suffix, such as `0.1.0-beta.1`, is marked as a pre-release. If a
 build fails, nothing is published: fix it, then press **Run workflow** on the
 *release* workflow in the Actions tab.
+
+Once the release is public, the workflow also points the README's download
+links at it (`packaging/update-readme.sh`) and commits that to `main`.
 
 The workflows use plain commands only, no `uses:` steps, because the repository
 allows only its own actions.
