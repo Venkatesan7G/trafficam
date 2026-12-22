@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/Venkatesan7G/trafficam/internal/collector"
 	"github.com/Venkatesan7G/trafficam/internal/event"
 )
 
@@ -75,6 +76,7 @@ type tracker struct {
 	// program looks up who owns a PID. It is called once per new connection.
 	program func(pid uint32) event.Program
 	emit    func(event.Flow)
+	onConn  func(collector.Conn) // optional: told about each new connection
 
 	Overflow uint64 // events ignored because MaxConns was reached
 }
@@ -112,6 +114,9 @@ func (t *tracker) onNet(ev netEvent) {
 			first: ev.Time,
 		}
 		t.conns[k] = c
+		if t.onConn != nil {
+			t.onConn(collector.Conn{Proto: k.Proto, Dir: c.dir, Program: c.prog, Local: k.Local, Remote: k.Remote, DNSName: c.dns})
+		}
 	}
 	c.last = ev.Time
 	c.dirty = true

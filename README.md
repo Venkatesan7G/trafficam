@@ -34,6 +34,8 @@ On Linux, [build it from source](#build-from-source).
   in learning your network.
 - **Model:** what the model is doing now, when it last trained and which
   programs and destinations it knows.
+- **Network:** which programs and services use the network, where they connect,
+  and what they send and receive as text.
 - **Alerts:** what happened and why it stood out. **OK** clears an alert.
   **Don't show again** ignores that program and destination.
 - **Lists:** places you always want to hear about, and rules to ignore.
@@ -48,6 +50,9 @@ The [user guide](docs/USER-GUIDE.md) covers all of it, including the command lin
 - **It stays on your PC.** No server, account or telemetry.
 - **It stores who talked to whom, never what was said:** the program, the
   destination, the time and the amount of data.
+- **You can look at the contents live**, on the Network page. An administrator
+  has to allow it for an hour at a time, and nothing you see there is saved
+  ([details](docs/USER-GUIDE.md#captured-text)).
 - **Its history is encrypted**, with a key tied to your PC
   ([how](docs/KEYS.md)). If its files are tampered with, it warns you, deletes
   the old history and starts fresh ([details](docs/TAMPER.md)).

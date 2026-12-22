@@ -36,6 +36,8 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+
+	"github.com/Venkatesan7G/trafficam/internal/peek"
 )
 
 const (
@@ -165,6 +167,9 @@ func installService(data string, lf listFiles) error {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not set restart-on-failure:", err)
 	}
+	if err := peek.AllowReceive(peek.FirewallRule, exe); err != nil {
+		fmt.Fprintln(os.Stderr, "warning: the Network page will show only sent text, not received:", err)
+	}
 	fmt.Printf("installed service %q running %s\ndata folder: %s\nstart it with: trafficam service start\n", serviceName, exe, data)
 	return nil
 }
@@ -180,7 +185,8 @@ func uninstallService() error {
 		return fmt.Errorf("service %q is not installed", serviceName)
 	}
 	defer s.Close()
-	s.Control(svc.Stop) // fine if it was not running
+	_ = peek.RemoveReceive(peek.FirewallRule) // fine if there is none
+	s.Control(svc.Stop)                       // fine if it was not running
 	if err := s.Delete(); err != nil {
 		return err
 	}

@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Venkatesan7G/trafficam/internal/collector"
 	"github.com/Venkatesan7G/trafficam/internal/event"
 )
 
@@ -32,6 +33,7 @@ type Collector struct {
 	checkLayout bool
 	layoutBad   atomic.Value // first mismatch description (string)
 	trackerCfg  trackerConfig
+	onConn      func(collector.Conn)
 }
 
 // Stats are running counters, safe to read while Run is going.
@@ -43,6 +45,9 @@ type Stats struct {
 	LayoutChecks atomic.Uint64 // tests only: network events cross-checked with TDH
 	ConnectFails atomic.Uint64 // tests only: TCPIP connect-failure events cross-checked
 }
+
+// OnConn implements collector.ConnReporter.
+func (c *Collector) OnConn(fn func(collector.Conn)) { c.onConn = fn }
 
 func (c *Collector) Name() string { return "windows-etw" }
 
@@ -101,6 +106,7 @@ func (c *Collector) Run(ctx context.Context, emit func(event.Flow)) error {
 		emit(f)
 	}
 	tr := newTracker(cfg, names, procs.lookup, countingEmit)
+	tr.onConn = c.onConn
 
 	handle := func(it item) {
 		switch it.kind {

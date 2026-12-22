@@ -44,7 +44,9 @@ Connections from the PC to itself (127.0.0.1, ::1) are left out by default.
 - Kernel tables are LRU maps (the oldest entry goes when full) and the ring buffer
   drops events rather than wait, so a flood of traffic can't stall the kernel side.
 - No packet contents are kept. DNS packets are parsed for the name and addresses,
-  then thrown away.
+  then thrown away. The one exception is the live text on the Network page, which
+  an administrator has to allow and which is never saved
+  ([how](USER-GUIDE.md#captured-text)).
 
 ## Known limits
 

@@ -1,0 +1,33 @@
+/* Network page */
+.prog + .prog, #messages .msg + .msg, #messages, .waiting { border-top: 1px solid var(--line); }
+.prog summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 46px; padding: 8px 16px; cursor: pointer; list-style: none; }
+.prog summary::-webkit-details-marker { display: none; }
+.prog summary:hover { background: var(--wash); }
+.prog:first-child summary { border-radius: 7px 7px 0 0; }
+.prog:last-child:not([open]) summary { border-radius: 0 0 7px 7px; }
+.prog:only-child:not([open]) summary { border-radius: 7px; }
+.prog .name { min-width: 0; overflow-wrap: anywhere; }
+.prog .name small { display: block; font-size: 13px; color: var(--muted); }
+.traffic { flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.prog .inside { padding: 0 16px 12px; font-size: 13px; }
+.prog .path { color: var(--muted); overflow-wrap: anywhere; user-select: text; }
+.hosts { list-style: none; margin: 6px 0 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.hosts li { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; }
+.hosts li > span:first-child { min-width: 0; overflow-wrap: anywhere; user-select: text; }
+
+.text-bar { justify-content: flex-start; flex-wrap: wrap; }
+.text-bar .muted { font-size: 13px; }
+.text-bar .actions { display: flex; gap: 8px; margin-left: auto; }
+select { font: inherit; min-width: 0; max-width: 260px; padding: 4px 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); color: var(--text); }
+#messages { max-height: 460px; overflow-y: auto; }
+#messages:empty { display: none; }
+.msg { padding: 10px 16px 12px; }
+.msg .top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: 13px; }
+.msg .top > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.msg .meta { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.msg pre { margin: 6px 0 0; padding: 8px 10px; max-height: 132px; overflow-y: auto; border-radius: 6px; background: var(--wash); color: var(--muted);
+  font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.msg.readable pre { color: var(--text); }
+.waiting { padding: 20px 16px; text-align: center; color: var(--muted); }
+.text-error { padding: 0 16px 12px; }
+.text-error.info { color: var(--text); }

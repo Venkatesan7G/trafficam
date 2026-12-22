@@ -59,6 +59,14 @@ it never waits for us. If trafficam crashes, nothing happens to networking;
 the service restarts after 5 s and takes over the old ETW session. No driver
 is installed.
 
+The Network page's captured text is separate. It reads copies of packets with raw
+sockets (`SIO_RCVALL`), also without a driver, and only while the page shows them
+([details](USER-GUIDE.md#captured-text)). Windows Firewall hides received packets
+from raw sockets, so `trafficam service install` adds an inbound rule named
+"trafficam captured text" for `trafficam.exe` only. The watcher opens no network
+ports, so there is nothing to connect to. Uninstalling removes the rule. A
+`trafficam live` run from a terminal has no such rule and shows sent text only.
+
 ## Try it on your PC
 
 You need [Go 1.24+](https://go.dev/dl/) and a C compiler for the encrypted

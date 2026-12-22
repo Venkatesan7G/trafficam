@@ -14,6 +14,7 @@
 //	trafficam agent [-test] [-autostart on|off]       show alerts as desktop notifications (run as yourself)
 //	trafficam status                                 ask the running watcher how it is doing
 //	trafficam ui                                     open the trafficam window in your browser
+//	trafficam text on|off                            allow the window to show captured text for an hour (admin)
 //	trafficam check [-json]                          install-time self-check (exit code 1 on a problem)
 //	trafficam export|eval|attacks|tune ...          measure alerts on recorded traffic (docs/VALIDATION.md)
 //	trafficam tamper status|ack [-data DIR]   show or dismiss a tamper alert (docs/TAMPER.md)
@@ -76,7 +77,7 @@ func main() {
 		} else if windowed != "" { // trafficamw.exe opened by double-click
 			os.Args = append(os.Args, "ui")
 		} else {
-			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|lists|agent|status|ui|check|tamper|pack|export|eval|attacks|tune|version [flags]")
+			fmt.Fprintln(os.Stderr, "usage: trafficam demo|record|replay|dump|live|service|lists|agent|status|ui|check|text|tamper|pack|export|eval|attacks|tune|version [flags]")
 			os.Exit(2)
 		}
 	}
@@ -99,7 +100,7 @@ func main() {
 		return
 	}
 	if sub, ok := map[string]func([]string) error{"lists": listsCommand, "agent": agentCommand, "status": statusCommand,
-		"ui": uiCommand, "check": checkCommand, "tamper": tamperCommand, "pack": packCommand}[cmd]; ok {
+		"ui": uiCommand, "check": checkCommand, "tamper": tamperCommand, "text": textCommand, "pack": packCommand}[cmd]; ok {
 		if err := sub(args); err != nil {
 			fail(err)
 		}
@@ -433,7 +434,7 @@ func runOnce(ctx context.Context, g *tamper.Guard, c collector.Collector, oneSho
 	}))
 
 	// Alerts are stored and passed to the desktop agent (trafficam agent).
-	br := newBridge(st, dir, c.Name(), lf, oneShot, learner.State, log)
+	br := newBridge(st, dir, c, lf, oneShot, learner.State, log)
 	if br.task != nil {
 		tasks = append(tasks, *br.task)
 	}

@@ -21,6 +21,7 @@ package collector
 
 import (
 	"context"
+	"net/netip"
 
 	"github.com/Venkatesan7G/trafficam/internal/event"
 )
@@ -32,4 +33,28 @@ type Collector interface {
 	// Run captures traffic and calls emit for every flow observed.
 	// It blocks until ctx is done or a fatal error occurs.
 	Run(ctx context.Context, emit func(event.Flow)) error
+}
+
+// Conn is one connection a collector has just noticed and who owns it. It is
+// metadata only, like Flow, but it is reported the moment the connection is
+// seen instead of when there are totals to report.
+type Conn struct {
+	Proto   event.Proto
+	Dir     event.Direction
+	Program event.Program
+	Local   netip.AddrPort // the port may be 0 if the OS had not picked one yet
+	Remote  netip.AddrPort
+	DNSName string
+}
+
+// ConnReporter is optional. A Collector that has it reports each new
+// connection to fn. Call OnConn before Run. fn is quick and never blocks.
+type ConnReporter interface {
+	OnConn(fn func(Conn))
+}
+
+// ConnLister is optional: a snapshot of the sockets open right now, for
+// connections that were opened before the collector started.
+type ConnLister interface {
+	OpenConns() []Conn
 }

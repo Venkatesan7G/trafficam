@@ -48,6 +48,9 @@ trafficam check    # the same self-check, in the terminal; exit code 1 if someth
   many alerts it raised this week. The doodle shows what trafficam is doing:
   listening, learning (training now), watching, an alert to look at, or asleep
   when the service can't be reached.
+- **Network:** programs and services that used the network in the last 24 hours,
+  and, if you allow it, what they send and receive (see
+  [Captured text](#captured-text)).
 - **Model:** how many records it has collected, when it last trained and what came
   of it, and the programs and destinations it knows. The first training needs
   10,000 records older than a day. It trains each night after 3 AM, or half an
@@ -96,6 +99,29 @@ you were actually shown ("Don't show again"). Other quieting changes, such as
 new ignore rules or removing watch rules, need an administrator
 (`trafficam lists ...`), so malware running as you can't quietly whitelist
 itself.
+
+## Captured text
+
+The Network page can show what programs send and receive right now, as text.
+Press **Show text** and answer the administrator prompt (or run
+`trafficam text on` in an administrator terminal, with `sudo` on Linux).
+
+Most of it is encrypted, so you see noise, with dots for bytes that are not
+readable characters. What you can often read: the start of encrypted connections,
+which names the site; name lookups; and old-style unencrypted pages.
+
+- **It needs an administrator**, and the permission runs out after one hour or
+  when you press **Stop**. While it lasts, any program running as you could read
+  the text too. That is why it is not simply always on.
+- **Nothing is saved.** Text is read only while the page is open, stays in the
+  watcher's memory, and is forgotten about 8 seconds after you leave. It never
+  goes into the history, the log or the model.
+- **Common passwords and sign-in codes are shown as [hidden]** in unencrypted
+  traffic. Not every kind can be recognised, so take care when sharing your screen.
+- Only the first 1,000 bytes of each message are shown, and the latest 8 messages
+  of each connection. Traffic between programs on the same PC is left out.
+
+`trafficam text off` takes the permission back.
 
 ## Desktop notifications
 
