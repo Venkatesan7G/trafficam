@@ -1,11 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.2 (2026-12-22)
+
+Still a beta. The Network page and its administrator prompt haven't been tried on
+a real Windows desktop yet.
 
 - New Network page: every program and service that used the network in the last
   24 hours, and where it connected. It can also show what they send and receive
   as text. Most of that is encrypted. An administrator has to allow it, for one
   hour at a time, and it is never saved.
+- New Model page: what the model is doing, when it last trained and what it knows.
+  The Overview has an animated doodle that shows the same.
+- A switch for the light and dark look.
 - Linux: the .deb and .rpm now start trafficam, add it to the applications menu
   and show notifications after login. Before, the window could not reach the
   installed service.

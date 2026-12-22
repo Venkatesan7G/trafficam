@@ -187,7 +187,7 @@ jobs:
     permissions:
       contents: write # needed to add files to the draft
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       # Fetches this exact commit with plain git. The repository allows only its
       # own actions, so these workflows use no "uses:" steps at all.
@@ -270,8 +270,38 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "uninstall failed: $($p.ExitCode)" }
           Start-Sleep 3
           if (Get-Service trafficam -ErrorAction SilentlyContinue) { throw "service still registered after uninstall" }
+          if (Get-NetFirewallRule -DisplayName 'trafficam captured text' -ErrorAction SilentlyContinue) { throw "firewall rule left behind after uninstall" }
           "install, start, capture and uninstall all worked"
           exit 0 # "check" also reports things a build machine lacks, such as notifications
+
+      - name: Check that upgrading from the last release keeps everything
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          $tag = gh release list --exclude-drafts --limit 1 --json tagName -q '.[0].tagName'
+          if (-not $tag) { "no earlier release"; exit 0 }
+          gh release download $tag --pattern '*-setup.exe' --dir previous
+          $data = "$env:ProgramData\trafficam"
+          Remove-Item $data -Recurse -Force
+          foreach ($setup in (Get-ChildItem previous\*-setup.exe), (Get-ChildItem out\*-setup.exe)) {
+            "installing $($setup.Name)"
+            $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=upgrade.log' -PassThru
+            $null = $p.Handle
+            if (-not $p.WaitForExit(120000)) { Get-Content upgrade.log; throw "$($setup.Name) did not finish within 2 minutes" }
+            if ($p.ExitCode -ne 0) { Get-Content upgrade.log; throw "$($setup.Name) failed: $($p.ExitCode)" }
+            1..5 | ForEach-Object { curl.exe -s -o NUL https://github.com; Start-Sleep 2 }
+            Start-Sleep 20
+            $checks = & "$env:ProgramFiles\trafficam\trafficam.exe" check -json | ConvertFrom-Json
+            # A lost key or database would show up as a tamper report.
+            foreach ($name in 'Watcher service', 'Tamper check', 'Network capture') {
+              $c = $checks | Where-Object name -eq $name
+              "$name`: $($c.detail)"
+              if ($c.level -ne 'pass') { Get-Content "$data\trafficam.log" -ErrorAction SilentlyContinue; throw "check '$name' did not pass" }
+            }
+          }
+          $p = Start-Process "$env:ProgramFiles\trafficam\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall failed: $($p.ExitCode)" }
+          exit 0
 
       - name: Add the files to the draft release
         if: env.PUBLISH == 'true'
