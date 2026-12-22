@@ -13,7 +13,8 @@
 // added, removed or changes meaning.
 //
 // Privacy: only metadata is stored (who talked to whom, when, how much).
-// Packet payloads are never captured.
+// Packet contents never pass through here: the live text on the Network page
+// (internal/peek) is separate and is not stored.
 package event
 
 import (

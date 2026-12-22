@@ -28,6 +28,7 @@ type Server struct {
 	// Actions and Lists enable the alert buttons and list editing; nil = off.
 	Actions ActionStore
 	Lists   *Lists
+	Network *Network // the network page; nil = off
 	Log     *slog.Logger
 
 	// MaxWait caps a long-poll (default 25 s, below common client timeouts).
@@ -46,6 +47,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/alerts", s.list)
 	m.HandleFunc("GET /v1/alerts/wait", s.wait)
 	s.registerActions(m)
+	s.registerNetwork(m)
 	s.mux = m
 	return m
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/cilium/ebpf/btf"
 	"golang.org/x/sys/unix"
 
+	"github.com/Venkatesan7G/trafficam/internal/collector"
 	"github.com/Venkatesan7G/trafficam/internal/event"
 )
 
@@ -30,6 +31,7 @@ type tracker struct {
 	// keeps calls one at a time so emit never has to be thread-safe.
 	emitMu sync.Mutex
 	emitFn func(event.Flow)
+	onConn func(collector.Conn) // optional: told about each new connection
 
 	// eBPF maps shared with the kernel side.
 	udpFlows *ebpf.Map
@@ -160,7 +162,10 @@ func (t *tracker) handleEvent(ev *trafficamEvent) {
 	case evUDPOpen:
 		// Resolve now, while the process surely still exists, so the
 		// details are cached for when its counters are reported.
-		t.program(ev.O)
+		prog := t.program(ev.O)
+		if !t.skip(remote.Addr()) {
+			t.newConn(event.UDP, dir, prog, int(ev.O.Tgid), local, remote)
+		}
 
 	case evTCPOpen:
 		if t.skip(remote.Addr()) {
@@ -176,6 +181,7 @@ func (t *tracker) handleEvent(ev *trafficamEvent) {
 			t.open[ev.Sk] = c
 		}
 		t.mu.Unlock()
+		t.newConn(event.TCP, dir, c.prog, c.pid, local, remote)
 
 	case evTCPClose:
 		if t.skip(remote.Addr()) {
@@ -217,6 +223,12 @@ func (t *tracker) handleEvent(ev *trafficamEvent) {
 			f.Duration = time.Duration(ev.EndNs - startNs)
 		}
 		t.emit(f)
+	}
+}
+
+func (t *tracker) newConn(proto event.Proto, dir event.Direction, prog event.Program, pid int, local, remote netip.AddrPort) {
+	if t.onConn != nil {
+		t.onConn(collector.Conn{Proto: proto, Dir: dir, Program: prog, Local: local, Remote: remote, DNSName: t.names.Lookup(pid, remote.Addr())})
 	}
 }
 

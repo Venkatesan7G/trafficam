@@ -113,7 +113,8 @@ func newWindow(addrs []string, desk notify.Desktop, agentRunning bool, log *slog
 			}
 			return c, nil
 		},
-		Check: func(ctx context.Context) []selfcheck.Result { return runCheck(ctx, addrs, desk, agentRunning) },
+		AllowText: allowText,
+		Check:     func(ctx context.Context) []selfcheck.Result { return runCheck(ctx, addrs, desk, agentRunning) },
 	}
 }
 

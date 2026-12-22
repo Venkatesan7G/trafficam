@@ -255,6 +255,9 @@ async function loadCheck() {
 }
 $("recheck").addEventListener("click", () => loadCheck().catch(offline));
 
+// Pages with a file of their own put their refresh function here, by tab id.
+const pages = {};
+
 // ---- refresh loop
 function offline() {
   $("offline").hidden = false;
@@ -269,13 +272,14 @@ async function refresh() {
     if (current === "alerts") await loadAlerts();
     if (current === "lists") renderLists(await api("/api/lists"));
     if (current === "check") await loadCheck();
+    if (pages[current]) await pages[current]();
   } catch (e) {
     if (current === "check") loadCheck().catch(() => {}); // the check explains what's wrong
     offline();
   }
 }
 const hash = location.hash.slice(1);
-show(["progress", "alerts", "lists", "check"].includes(hash) ? hash : "progress");
+show([...document.querySelectorAll(".tabs button")].some((b) => b.dataset.tab === hash) ? hash : "progress");
 // Refresh every 10 s, but not while the user is reading an error or typing.
 setInterval(() => {
   if (document.hidden || current === "lists" || document.querySelector(".alert .error")) return;

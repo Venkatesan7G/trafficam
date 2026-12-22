@@ -31,6 +31,13 @@ func (f *fakeBackend) AlertMute(_ context.Context, id int64) (store.Alert, error
 	f.muted = append(f.muted, id)
 	return store.Alert{ID: id, State: store.AlertMuted}, nil
 }
+func (f *fakeBackend) Network(context.Context) (localapi.NetworkReply, error) {
+	return localapi.NetworkReply{Programs: []localapi.NetProgram{{Key: "curl", Name: "curl"}}}, nil
+}
+func (f *fakeBackend) Text(_ context.Context, r localapi.TextRequest) (localapi.TextReply, error) {
+	return localapi.TextReply{State: localapi.TextLocked}, nil
+}
+func (f *fakeBackend) TextStop(context.Context) error { return nil }
 func (f *fakeBackend) Lists(context.Context) (localapi.ListsReply, error) {
 	return localapi.ListsReply{}, nil
 }

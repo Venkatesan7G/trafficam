@@ -58,13 +58,19 @@ type Backend interface {
 	WatchAdd(ctx context.Context, r localapi.RuleRequest) (localapi.ListsReply, error)
 	IgnoreRemove(ctx context.Context, r localapi.RuleRequest) (localapi.ListsReply, error)
 	Learning(ctx context.Context) (localapi.Learning, error)
+	Network(ctx context.Context) (localapi.NetworkReply, error)
+	Text(ctx context.Context, r localapi.TextRequest) (localapi.TextReply, error)
+	TextStop(ctx context.Context) error
 }
 
 // Server is the trafficam window.
 type Server struct {
 	Connect func(ctx context.Context) (Backend, error)
 	Check   func(ctx context.Context) []selfcheck.Result
-	Log     *slog.Logger
+	// AllowText asks for an administrator's approval to show captured text. It
+	// returns once the user has been asked, not once they have answered.
+	AllowText func() error
+	Log       *slog.Logger
 
 	TicketTTL  time.Duration // [12h] how long an unused ticket stays valid
 	SessionTTL time.Duration // [12h]
@@ -232,6 +238,26 @@ func (s *Server) Handler() http.Handler {
 	}
 	api("GET /api/status", func(ctx context.Context, b Backend, _ *http.Request) (any, error) { return b.Status(ctx) })
 	api("GET /api/learning", func(ctx context.Context, b Backend, _ *http.Request) (any, error) { return b.Learning(ctx) })
+	api("GET /api/network", func(ctx context.Context, b Backend, _ *http.Request) (any, error) { return b.Network(ctx) })
+	api("POST /api/text", func(ctx context.Context, b Backend, r *http.Request) (any, error) {
+		var req localapi.TextRequest
+		if err := json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&req); err != nil {
+			return nil, &localapi.HTTPError{Code: 400, Msg: "bad request"}
+		}
+		return b.Text(ctx, req)
+	})
+	api("POST /api/text/stop", func(ctx context.Context, b Backend, _ *http.Request) (any, error) {
+		return struct{}{}, b.TextStop(ctx)
+	})
+	api("POST /api/text/allow", func(context.Context, Backend, *http.Request) (any, error) {
+		if s.AllowText == nil {
+			return nil, &localapi.HTTPError{Code: 404, Msg: "not available here"}
+		}
+		if err := s.AllowText(); err != nil {
+			return nil, &localapi.HTTPError{Code: 409, Msg: err.Error()}
+		}
+		return struct{}{}, nil
+	})
 	api("GET /api/lists", func(ctx context.Context, b Backend, _ *http.Request) (any, error) { return b.Lists(ctx) })
 	api("GET /api/check", func(ctx context.Context, _ Backend, _ *http.Request) (any, error) {
 		if s.Check == nil {

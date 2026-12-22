@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Venkatesan7G/trafficam/internal/alerts"
+	"github.com/Venkatesan7G/trafficam/internal/collector"
 	"github.com/Venkatesan7G/trafficam/internal/localapi"
 	"github.com/Venkatesan7G/trafficam/internal/ramp"
 	"github.com/Venkatesan7G/trafficam/internal/service"
@@ -25,7 +26,7 @@ type bridge struct {
 	svc  atomic.Pointer[service.Service]
 }
 
-func newBridge(st *store.Store, dir, collectorName string, lf listFiles, oneShot bool, log *slog.Logger) *bridge {
+func newBridge(st *store.Store, dir string, c collector.Collector, lf listFiles, oneShot bool, log *slog.Logger) *bridge {
 	b := &bridge{hub: &alerts.Hub{St: st, Log: log}}
 	addr := lf.api
 	if addr == "" && !oneShot {
@@ -45,8 +46,8 @@ func newBridge(st *store.Store, dir, collectorName string, lf listFiles, oneShot
 		Watch:  userlists.File{Path: listPath(lf.watch, userlists.Watch), Kind: userlists.Watch},
 		Ignore: userlists.File{Path: listPath(lf.ignore, userlists.Ignore), Kind: userlists.Ignore},
 	}
-	srv := &localapi.Server{Hub: b.hub, Store: st, Actions: st, Lists: lists, Log: log, Status: func() localapi.Status {
-		s := localapi.Status{Now: time.Now().UTC(), Started: started, Collector: collectorName}
+	srv := &localapi.Server{Hub: b.hub, Store: st, Actions: st, Lists: lists, Network: newNetwork(st, dir, c, log), Log: log, Status: func() localapi.Status {
+		s := localapi.Status{Now: time.Now().UTC(), Started: started, Collector: c.Name()}
 		if at, err := st.InstalledAt(); err == nil {
 			s.InstalledAt, s.Ramp = at, ramp.At(time.Since(at))
 		}

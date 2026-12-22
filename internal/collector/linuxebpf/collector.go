@@ -39,6 +39,7 @@ import (
 	"github.com/cilium/ebpf/rlimit"
 	"golang.org/x/sys/unix"
 
+	"github.com/Venkatesan7G/trafficam/internal/collector"
 	"github.com/Venkatesan7G/trafficam/internal/event"
 )
 
@@ -88,7 +89,8 @@ type Config struct {
 
 // Collector implements collector.Collector on Linux with eBPF.
 type Collector struct {
-	cfg Config
+	cfg    Config
+	onConn func(collector.Conn)
 }
 
 // New returns a Linux eBPF collector. Nothing is loaded until Run.
@@ -107,6 +109,12 @@ func New(cfg Config) *Collector {
 	def(&cfg.SweepEvery, 5*time.Second)
 	return &Collector{cfg: cfg}
 }
+
+// OnConn implements collector.ConnReporter.
+func (c *Collector) OnConn(fn func(collector.Conn)) { c.onConn = fn }
+
+// OpenConns implements collector.ConnLister with what /proc shows.
+func (c *Collector) OpenConns() []collector.Conn { return openConns("/proc") }
 
 func (c *Collector) Name() string { return "linux-ebpf" }
 
@@ -204,6 +212,7 @@ func (c *Collector) Run(ctx context.Context, emit func(event.Flow)) error {
 	defer rd.Close()
 
 	t := newTracker(c.cfg, emit)
+	t.onConn = c.onConn
 	t.udpFlows = coll.Maps["udp_flows"]
 	t.udpOwner = coll.Maps["udp_owner"]
 	t.conns = coll.Maps["conns"]

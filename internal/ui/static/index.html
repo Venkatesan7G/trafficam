@@ -7,7 +7,9 @@
 <title>trafficam</title>
 <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/network.css">
 <script src="/static/app.js" defer></script>
+<script src="/static/network.js" defer></script>
 </head>
 <body>
 <aside class="side">
@@ -15,6 +17,7 @@
   <nav class="tabs" aria-label="Sections">
     <button data-tab="progress" title="Overview"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg><span class="label">Overview</span></button>
     <button data-tab="alerts" title="Alerts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 21h4"/></svg><span class="label">Alerts</span><span class="badge" id="unread" hidden></span></button>
+    <button data-tab="network" title="Network"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V5M3.5 8.5 7 5l3.5 3.5M17 4v15M13.5 15.5 17 19l3.5-3.5"/></svg><span class="label">Network</span></button>
     <button data-tab="lists" title="Lists"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="label">Lists</span></button>
     <button data-tab="check" title="Self-check"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg><span class="label">Self-check</span></button>
   </nav>
@@ -63,6 +66,38 @@
     <div class="group" id="alerts"></div>
     <div class="group empty" id="alerts-empty" hidden>Nothing needs your attention.</div>
     <p class="hint" id="alerts-hint"><b>OK</b> means you know about this. <b>Don't show again</b> adds this program and destination to your ignore list.</p>
+  </section>
+
+  <section id="tab-network" class="tab" hidden>
+    <h1>Using the network</h1>
+    <p class="hint">Programs and services that sent or received something in the last 24 hours, latest first. Select one to see where it connected.</p>
+    <div class="group" id="net-programs"></div>
+    <div class="group empty" id="net-empty" hidden>Nothing has used the network yet.</div>
+    <p class="hint"><button id="net-more" hidden></button></p>
+
+    <h2>Captured text</h2>
+    <div class="group">
+      <div class="row" id="text-intro">
+        <div class="text"><b>See what programs send and receive</b><p>Most of it is encrypted and looks like noise. It is shown live and never saved. An administrator has to allow it, for one hour at a time.</p></div>
+        <button id="text-start" class="primary">Show text</button>
+      </div>
+      <div id="text-live" hidden>
+        <div class="row text-bar">
+          <select id="text-program" aria-label="Program"><option value="">All programs</option></select>
+          <span class="muted" id="text-until"></span>
+          <span class="actions"><button id="text-pause">Pause</button><button id="text-stop">Stop</button></span>
+        </div>
+        <div id="messages" tabindex="0" aria-label="Captured text"></div>
+        <p class="waiting" id="text-waiting">Waiting for traffic…</p>
+      </div>
+      <p class="error text-error" id="text-error" role="alert" hidden></p>
+    </div>
+    <details class="hint">
+      <summary>What is kept, and what is hidden</summary>
+      <p>Text is read only while this page is open, stays in memory, and is forgotten a few seconds after you leave or press Stop. It never goes into the history, the log or the model.</p>
+      <p>A few unencrypted messages can still be private. Common passwords and sign-in codes are replaced with [hidden], but not every kind can be recognised, so take care when sharing your screen.</p>
+      <p>Dots stand for bytes that are not readable characters. Only the start of each message is shown.</p>
+    </details>
   </section>
 
   <section id="tab-lists" class="tab" hidden>
