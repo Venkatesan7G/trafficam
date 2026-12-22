@@ -1,6 +1,7 @@
 package model
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -117,6 +118,7 @@ func DefaultNightlyConfig() NightlyConfig {
 // NightlyReport records what the nightly job decided and why.
 type NightlyReport struct {
 	Accepted     bool
+	TooFew       bool // not enough records to train yet
 	Reason       string
 	Train        TrainReport
 	OldLoss      float64
@@ -148,7 +150,7 @@ func (m *Model) Nightly(samples []Sample, now time.Time, cfg NightlyConfig) (*Mo
 	tr, err := cand.Train(train, now, cfg.Train)
 	rep.Train = tr
 	if err != nil {
-		rep.Reason = "not trained: " + err.Error()
+		rep.Reason, rep.TooFew = "not trained: "+err.Error(), errors.Is(err, ErrTooFewRecords)
 		return m, rep, nil // keeping the old model is the safe outcome, not a failure
 	}
 	// Tables come from the rows the candidate trained on, minus the excluded ones.

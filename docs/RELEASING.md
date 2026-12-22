@@ -45,9 +45,9 @@ allows only its own actions.
 | `trafficam-<v>-linux-<arch>.tar.gz` | any Linux with glibc 2.35+ | wherever you unpack it |
 | `SHA256SUMS.txt` | checking a download | `sha256sum -c SHA256SUMS.txt --ignore-missing` |
 
-Linux packages do **not** start trafficam on their own. Start it with
-`sudo systemctl enable --now trafficam` and follow alerts with
-`journalctl -u trafficam -f`.
+The Linux packages start the watcher, now and at every boot, add the user who
+installs them to the `trafficam` group, and add a menu entry. Follow the log
+with `journalctl -u trafficam -f`.
 
 Removing a package or uninstalling on Windows keeps your encrypted database,
 so a reinstall carries on learning. `sudo apt purge trafficam` (or answering
@@ -55,8 +55,9 @@ so a reinstall carries on learning. `sudo apt purge trafficam` (or answering
 
 ## Every build is tested before it is published
 
-- Linux: the `.deb` is installed on the runner, `trafficam version` runs, the
-  systemd unit is checked with `systemd-analyze verify`, then it is purged.
+- Linux: the `.deb` is installed on the runner, the service must see live
+  traffic and answer a normal user, then it is purged. The `.rpm` is installed
+  and removed in a Fedora container.
 - Windows: the installer runs silently, the service must reach *Running*
   and see live traffic, then the uninstaller must remove it.
 - `go vet` and `go test` run first.

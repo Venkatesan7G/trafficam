@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Venkatesan7G/trafficam/internal/alerts"
+	"github.com/Venkatesan7G/trafficam/internal/modelscore"
 	"github.com/Venkatesan7G/trafficam/internal/store"
 )
 
@@ -28,7 +29,8 @@ type Server struct {
 	// Actions and Lists enable the alert buttons and list editing; nil = off.
 	Actions ActionStore
 	Lists   *Lists
-	Network *Network // the network page; nil = off
+	Network *Network                // the network page; nil = off
+	Model   func() modelscore.State // nil = no model page
 	Log     *slog.Logger
 
 	// MaxWait caps a long-poll (default 25 s, below common client timeouts).
@@ -46,6 +48,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/status", s.status)
 	m.HandleFunc("GET /v1/alerts", s.list)
 	m.HandleFunc("GET /v1/alerts/wait", s.wait)
+	m.HandleFunc("GET /v1/model", s.model)
 	s.registerActions(m)
 	s.registerNetwork(m)
 	s.mux = m

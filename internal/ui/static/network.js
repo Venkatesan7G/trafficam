@@ -214,5 +214,4 @@
   });
   $("text-program").addEventListener("change", () => { $("messages").replaceChildren(); round++; poll(); });
   document.addEventListener("visibilitychange", () => { if (visible()) poll(); });
-  if (current === "network") refresh();
 })();

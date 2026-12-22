@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- New Network page: every program and service that used the network in the last
+  24 hours, and where it connected. It can also show what they send and receive
+  as text. Most of that is encrypted. An administrator has to allow it, for one
+  hour at a time, and it is never saved.
+- Linux: the .deb and .rpm now start trafficam, add it to the applications menu
+  and show notifications after login. Before, the window could not reach the
+  installed service.
+
 ## 0.1.0-beta.1 (2026-12-21)
 
 The first release you can download. It is a beta: it has been tested under Wine,

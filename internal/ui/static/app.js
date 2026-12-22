@@ -51,7 +51,7 @@ $("review").addEventListener("click", () => show("alerts"));
 
 // ---- overview
 function renderStatus(st) {
-  $("offline").hidden = true;
+  $("offline").hidden = $("nap").hidden = true;
   $("overview").hidden = false;
   $("live-dot").classList.add("on");
   $("live-text").textContent = "Watching";
@@ -255,20 +255,26 @@ async function loadCheck() {
 }
 $("recheck").addEventListener("click", () => loadCheck().catch(offline));
 
-// Pages with a file of their own put their refresh function here, by tab id.
+// Pages in files of their own register how to load themselves: pages.model = ...
 const pages = {};
 
 // ---- refresh loop
 function offline() {
-  $("offline").hidden = false;
+  $("offline").hidden = $("nap").hidden = false;
   $("live-dot").classList.remove("on");
   $("live-text").textContent = "Not connected";
   $("overview").hidden = true; // old numbers would look current
 }
 async function refresh() {
   try {
-    renderStatus(await api("/api/status"));
-    if (current === "progress") await loadProgress();
+    const st = await api("/api/status");
+    const model = current === "progress" ? await api("/api/model").catch(() => null) : null;
+    renderStatus(st);
+    if (current === "progress") {
+      overviewModel(st, model);
+      await loadProgress();
+    }
+    if (pages[current]) await pages[current]();
     if (current === "alerts") await loadAlerts();
     if (current === "lists") renderLists(await api("/api/lists"));
     if (current === "check") await loadCheck();
@@ -278,8 +284,11 @@ async function refresh() {
     offline();
   }
 }
-const hash = location.hash.slice(1);
-show([...document.querySelectorAll(".tabs button")].some((b) => b.dataset.tab === hash) ? hash : "progress");
+document.addEventListener("DOMContentLoaded", () => { // once every page's file has run
+  const hash = location.hash.slice(1);
+  const known = [...document.querySelectorAll(".tabs button")].some((b) => b.dataset.tab === hash);
+  show(known ? hash : "progress");
+});
 // Refresh every 10 s, but not while the user is reading an error or typing.
 setInterval(() => {
   if (document.hidden || current === "lists" || document.querySelector(".alert .error")) return;

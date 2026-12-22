@@ -5,14 +5,13 @@ shows a notification when one starts talking somewhere new. It only watches: it
 never blocks or deletes anything, and sends nothing off your PC. It is not an
 antivirus.
 
-To install it on Windows, see the [README](../README.md#download). On Linux,
-build it, then:
+To install it, see the [README](../README.md#download). If you built it from
+source on Linux instead of using a package:
 
 ```sh
-sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER   # then log out and back in
+sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER
 sudo ./trafficam live
 ./trafficam agent -autostart on
-./trafficam agent &
 ./trafficam ui
 ```
 
@@ -46,7 +45,16 @@ trafficam check    # the same self-check, in the terminal; exit code 1 if someth
 
 - **Overview:** whether anything needs your attention, where trafficam is on its
   30-day learning ramp, how many programs and destinations it has learned, and how
-  many alerts it raised this week.
+  many alerts it raised this week. The doodle shows what trafficam is doing:
+  listening, learning (training now), watching, an alert to look at, or asleep
+  when the service can't be reached.
+- **Network:** programs and services that used the network in the last 24 hours,
+  and, if you allow it, what they send and receive (see
+  [Captured text](#captured-text)).
+- **Model:** how many records it has collected, when it last trained and what came
+  of it, and the programs and destinations it knows. The first training needs
+  10,000 records older than a day. It trains each night after 3 AM, or half an
+  hour after the service starts if the computer was off then.
 - **Alerts:** each alert with its reasons. **OK** means "I know about this".
   **Don't show again** puts exactly that program and destination on your ignore
   list. If a program keeps doing the same thing, you get one alert with a
@@ -58,9 +66,12 @@ trafficam check    # the same self-check, in the terminal; exit code 1 if someth
 
 ![Alerts](images/window-alerts.png)
 
+![Model](images/window-model.png)
+
 On Windows, `trafficam ui` opens a window of its own using Microsoft Edge, or
 your default browser if Edge is missing. On Linux it opens in your browser. The
-window follows your light or dark setting.
+window follows your light or dark setting until you use the switch at the
+bottom of the sidebar.
 
 The window is served by `trafficam agent` on `127.0.0.1` only, on a random
 port. Getting in needs a one-time link, which is used up on first use, so a
@@ -74,6 +85,29 @@ you were actually shown ("Don't show again"). Other quieting changes, such as
 new ignore rules or removing watch rules, need an administrator
 (`trafficam lists ...`), so malware running as you can't quietly whitelist
 itself.
+
+## Captured text
+
+The Network page can show what programs send and receive right now, as text.
+Press **Show text** and answer the administrator prompt (or run
+`trafficam text on` in an administrator terminal, with `sudo` on Linux).
+
+Most of it is encrypted, so you see noise, with dots for bytes that are not
+readable characters. What you can often read: the start of encrypted connections,
+which names the site; name lookups; and old-style unencrypted pages.
+
+- **It needs an administrator**, and the permission runs out after one hour or
+  when you press **Stop**. While it lasts, any program running as you could read
+  the text too. That is why it is not simply always on.
+- **Nothing is saved.** Text is read only while the page is open, stays in the
+  watcher's memory, and is forgotten about 8 seconds after you leave. It never
+  goes into the history, the log or the model.
+- **Common passwords and sign-in codes are shown as [hidden]** in unencrypted
+  traffic. Not every kind can be recognised, so take care when sharing your screen.
+- Only the first 1,000 bytes of each message are shown, and the latest 8 messages
+  of each connection. Traffic between programs on the same PC is left out.
+
+`trafficam text off` takes the permission back.
 
 ## Desktop notifications
 
@@ -94,8 +128,8 @@ no other computer can reach it. The operating system checks who is
 connecting before anything is read:
 
 - **Linux:** root, or members of the `trafficam` group. Add yourself once:
-  `sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER`, then log
-  out and back in.
+  `sudo groupadd -f trafficam && sudo usermod -aG trafficam $USER`. The .deb
+  and .rpm packages do this for the person who installs them.
 - **Windows:** SYSTEM, Administrators and the signed-in user.
 
 The agent never floods you. It shows at most 3 notifications a minute and

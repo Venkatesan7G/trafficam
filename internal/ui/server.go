@@ -41,6 +41,7 @@ import (
 	"time"
 
 	"github.com/Venkatesan7G/trafficam/internal/localapi"
+	"github.com/Venkatesan7G/trafficam/internal/modelscore"
 	"github.com/Venkatesan7G/trafficam/internal/selfcheck"
 	"github.com/Venkatesan7G/trafficam/internal/store"
 )
@@ -61,6 +62,7 @@ type Backend interface {
 	Network(ctx context.Context) (localapi.NetworkReply, error)
 	Text(ctx context.Context, r localapi.TextRequest) (localapi.TextReply, error)
 	TextStop(ctx context.Context) error
+	Model(ctx context.Context) (modelscore.State, error)
 }
 
 // Server is the trafficam window.
@@ -258,6 +260,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		return struct{}{}, nil
 	})
+	api("GET /api/model", func(ctx context.Context, b Backend, _ *http.Request) (any, error) { return b.Model(ctx) })
 	api("GET /api/lists", func(ctx context.Context, b Backend, _ *http.Request) (any, error) { return b.Lists(ctx) })
 	api("GET /api/check", func(ctx context.Context, _ Backend, _ *http.Request) (any, error) {
 		if s.Check == nil {

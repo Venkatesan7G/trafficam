@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=trafficam
+Comment=See when a program starts talking to somewhere new
+Exec=/usr/bin/trafficam ui
+Icon=trafficam
+Terminal=false
+Categories=Network;Monitor;
+Keywords=network;traffic;monitor;privacy;
